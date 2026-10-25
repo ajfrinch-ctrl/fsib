@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.netlify.fsib.twa",
+      "sha256_cert_fingerprints": [
+        "F3:52:37:81:D6:51:67:1E:74:FA:0D:79:BC:DB:1B:1E:5F:F5:6E:5B:03:90:A5:81:7C:62:FF:2B:9C:F2:93:9C"
+      ]
+    }
+  }
+]
