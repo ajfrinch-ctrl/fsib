@@ -227,6 +227,20 @@ input[type=date],input[type=month]{min-height:46px}
 .pdep small{display:block;font-size:10.5px;font-weight:600;color:var(--muted);margin-top:2px}
 .prow .pacct.hi{color:var(--green)}
 .pnote{margin:8px 2px 2px;font-size:11px;color:var(--muted)}
+.ac-type-scroll{overflow-x:auto;margin-top:10px}
+.ac-type-table{width:100%;min-width:460px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ac-type-table th,.ac-type-table td{padding:11px 8px;text-align:right;border-bottom:1px dashed var(--line)}
+.ac-type-table th{font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.ac-type-table th:first-child,.ac-type-table td:first-child{text-align:left}
+.ac-type-table td{font-size:13px;font-weight:800}
+.ac-type-table td small{display:block;margin-top:3px;font-size:11px;font-weight:600;color:var(--muted)}
+.ac-type-table tr:last-child td{border-bottom:0}
+.ac-type-bars{display:grid;gap:14px;margin:14px 2px 4px}
+.ac-type-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-size:13px;font-weight:800}
+.ac-type-meta span{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.ac-type-track{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.ac-type-track i{display:block;height:100%;border-radius:6px}
+
 #dashboard .metric{position:relative;border-radius:var(--radius);padding:14px}
 #dashboard .metric strong{font-size:20px;margin-top:6px}
 #dashboard .metric small{display:block;margin-top:3px;color:var(--muted);font-size:11px}
@@ -624,6 +638,17 @@ function save(){
    disagree. Account numbers are not collected anymore. */
 function accountRows(r){return (r.accounts||[]).filter(x=>num(x&&x.amount)>0)}
 function accountsTotal(r){return accountRows(r).reduce((a,x)=>a+num(x.amount),0)}
+function accountsByType(rows){
+  const grouped={Savings:{count:0,amount:0},Current:{count:0,amount:0},MTDR:{count:0,amount:0},DPS:{count:0,amount:0}};
+  rows.forEach(r=>accountRows(r).forEach(a=>{
+    const type=a.category==='DPS / Other'?'DPS':a.category;
+    if(!Object.prototype.hasOwnProperty.call(grouped,type))return;
+    grouped[type].count+=num(a.count)||1;
+    grouped[type].amount+=num(a.amount);
+  }));
+  return grouped;
+}
+
 /* Total Deposit is the official figure everywhere — cash, clearing/BFTN, RTGS,
    NPSB and agent outlet deposits only. Account opening (initial deposit) money
    is tracked separately and is never added to it, on the dashboard included. *//* Accounts opened = the "No. of A/C" numbers added up, the way Account Deposit adds the amounts. A row that predates the count — or leaves it empty — is one account. */function accountsCount(r){return accountRows(r).reduce((a,x)=>a+(num(x.count)||1),0)}function visits(r){return num(r.places)||((r.visits||[]).length)}
@@ -681,6 +706,15 @@ function renderDashboard(){
     +'<span class="pdep" data-acdep="'+pd.key+'">\u09f3 '+money(acDepOf(pd.rows))+'</span>'
     +'</div>'
   ).join('');
+  const accountTypes=[['Savings','#1264d6'],['Current','#0b9562'],['MTDR','#e58a22'],['DPS','#8b5fc7']];
+  const typePeriods=periods.map(pd=>accountsByType(pd.rows));
+  const typeRows=accountTypes.map(([type])=>`<tr><td>${type}</td>${typePeriods.map(group=>`<td>${money(group[type].count)}<small>৳ ${money(group[type].amount)}</small></td>`).join('')}</tr>`).join('');
+  const monthTypes=typePeriods[2];
+  const maxTypeCount=Math.max(1,...accountTypes.map(([type])=>monthTypes[type].count));
+  const typeBars=accountTypes.map(([type,color])=>{
+    const a=monthTypes[type];
+    return `<div><div class="ac-type-meta"><b>${type}</b><span>${money(a.count)} · ৳ ${money(a.amount)}</span></div><div class="ac-type-track" aria-hidden="true"><i style="width:${a.count/maxTypeCount*100}%;background:${color}"></i></div></div>`;
+  }).join('');
   const weekNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   /* last seven days (today last) as a small bar chart */
   const dayKeys=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);dayKeys.push(x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate()));}
@@ -729,6 +763,16 @@ function renderDashboard(){
       <div class="prow phead"><span class="pname">Period</span><span class="pacct">Accounts</span><span class="pdep">A/C Deposit (\u09f3)</span></div>
       ${acRows}
     </div>
+  </div>
+  <div class="card dash-periods">
+    <div class="sectiontitle">By Account Type</div>
+    <div class="ac-type-scroll"><table class="ac-type-table" aria-label="By Account Type"><thead><tr><th scope="col">Type</th><th scope="col">Today</th><th scope="col">Week</th><th scope="col">Month</th><th scope="col">30d</th></tr></thead><tbody>${typeRows}</tbody></table></div>
+    <div class="pnote">Each cell: accounts and initial deposit. DPS includes DPS / Other.</div>
+  </div>
+  <div class="card dash-periods">
+    <div class="sectiontitle">This month by type</div>
+    <div class="ac-type-bars">${typeBars}</div>
+    <div class="pnote">Bar length shows number of accounts.</div>
   </div>
   <div class="card dash-hi">
     <div class="sectiontitle">Highlights</div>
