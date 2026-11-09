@@ -198,8 +198,28 @@ A client that gets `404`/`405` marks the channel unavailable and stops asking,
 so an older deploy is left alone instead of being hammered; uploads keep
 working either way.
 
+Reads are public by design: a share link (`?view=1`) has to load the report
+without a credential. Writes can be locked down — set `FSIB_WRITE_TOKEN` on the
+site and `POST`/`PUT`/`DELETE` then need an `x-fsib-token` header with that
+value; open the app once with `?token=…` to store the token on a phone. The
+token is a device secret like the PIN, so it is never part of the synced state,
+and a deployment that leaves the variable unset behaves exactly as before.
+Without it, anyone who learns the URL can read the branch's figures and — until
+this gate existed — could overwrite or delete them with one request.
+
 The `pin` setting is device-only (`localStorage["bmr_v1_pin"]`) and is stripped
 server-side, so a lost phone's PIN never reaches a blob every device can read.
+
+Deleting asks for a **deletion PIN twice** — the first entry authorises, the
+second confirms — so a pocket tap or a curious colleague cannot empty the
+branch's report. The default is `11235`; Settings → App security shows it and
+lets the branch change it. Like the app PIN it is a property of the device
+(`settings.deletePin`), never uploaded, and it is checked before either
+**Delete** on a day row or **Clear All Data** does anything. Clearing also
+writes a tombstone for every cleared day now: queueing the delete without a
+tombstone cleared the phone and let the next merge pull the same days straight
+back out of the cloud — the report refilled itself a second after "All data
+cleared".
 Retired sync switches (`autoSync`, `realtime`) are stripped on every read and
 write too. Sync is always real-time. Settings does not contain a sync section,
 and an older blob cannot bring those switches back.
@@ -237,6 +257,7 @@ syncs too).
 
 | Path | What it is |
 | --- | --- |
+| `AUDIT.md` | The security / correctness audit of this build, with what was fixed here and what is still recommended |
 | `index.html` | The whole PWA: UI, local-first storage, sync client, real-time channel, dashboard, API-origin resolution |
 | `src/lib/store.ts` | The `/api/sync` contract + blob-agnostic state logic (the only implementation) |
 | `src/lib/live.ts` | The `/api/live` long-poll contract + the in-process wake-up hub |
@@ -256,7 +277,7 @@ channel: /api/live long-poll”). Keep the two in step.
 ```bash
 npm install
 npm run dev        # http://localhost:8080 — cloud state in .tmp/dev-state.json
-npm test           # 90 tests: store, live channel (holds, ceiling, hub+poller), client merge, app↔API, CORS, safety net, two devices over real HTTP, a Pages install over real HTTP, offline report generate/preview/download, the WhatsApp share text, the retired account number, the per-row accounts-opened count
+npm test           # 104 tests: store, live channel (holds, ceiling, hub+poller), client merge, app↔API, CORS, safety net, two devices over real HTTP, a Pages install over real HTTP, offline report generate/preview/download, the WhatsApp share text, the retired account number, the per-row accounts-opened count, the branch's own weekly window, the write-token gate, the two-step delete PIN, and the centred title block
 npm run typecheck  # tsc over src/ and netlify/
 npm run build      # produce public/
 ```
@@ -287,7 +308,28 @@ accounts) are built and saved by the browser alone, and that nothing is
 written to disk unless Download is tapped. Every report PDF — statement,
 visiting, and accounts, for a day, a week, or a month — is the same landscape
 statement: one row per date in that period, and a column for every daily
-entry. A column with no entry is left blank. WhatsApp share text is separate
+entry. A column with no entry is left blank. The file is a real page, not a
+text dump printed: column rules, a banded header and a `TOTAL` row are drawn
+under the type, a month that needs more than one page repeats the column
+heading on every continuation page, and every page carries
+`Generated <date> · <BRANCH>` and `Page 2 of 3` in its footer (the preview
+shows the same footer). The six title lines — bank, branch, statement kind,
+period, zone and the period totals — are centred on the page, and the preview
+centres that block the same way instead of showing it as a left-aligned wall of
+monospace.
+
+The page is used end to end. The eight columns are 168 Courier cells wide, so
+the grid starts at the 16pt left margin and stops at the 16pt right one — no
+strip of paper is left unused on the right. Vertically, a statement that would
+have spilled a few lines onto a second, almost empty page instead tightens its
+leading (never below 9.6pt) until the whole month sits on one page; a long
+enough statement still continues with the column labels repeated. A title line
+that cannot fit is set a little smaller rather than being clipped. Text is written in WinAnsiEncoding, so the en dash of a
+weekly range (`20 September 2026 – 24 September 2026`) and the middle dot of a
+header survive into the file instead of becoming `?`; a base-14 font cannot
+draw Bangla script, so Bangla digits are converted, `৳` becomes `Tk`, and
+Bangla letters are the only characters that still fall back to `?`. WhatsApp
+share text is separate
 and is not this table — and it is deliberately not the same money either: the
 printed statement carries the exact Taka figures, while the note on the phone
 says the same day in lakh.

@@ -41,7 +41,7 @@ const day = (date, cash) => ({
   updated: date + "T09:00:00.000Z"
 });
 
-function bootOffline({ records = [], now = null } = {}) {
+function bootOffline({ records = [], now = null, settings = null } = {}) {
   const downloads = [];
   const blobs = [];
   let fetches = 0;
@@ -75,7 +75,10 @@ function bootOffline({ records = [], now = null } = {}) {
       if (records.length) window.localStorage.setItem("bmr_v1_records", JSON.stringify(records));
       window.localStorage.setItem(
         "bmr_v1_settings",
-        JSON.stringify({ branch: "Tantar Branch", zone: "Cumilla", team: "Team-8", totalBranch: 21, target: 5000000 })
+        JSON.stringify(Object.assign(
+          { branch: "Tantar Branch", zone: "Cumilla", team: "Team-8", totalBranch: 21, target: 5000000 },
+          settings || {}
+        ))
       );
 
       /* Airplane mode: every network call fails. */
@@ -109,7 +112,20 @@ function bootOffline({ records = [], now = null } = {}) {
   };
 }
 
-const pdfText = (blob) => String(blob.parts.join(""));
+/* savePdf now hands the OS a Uint8Array (byte offsets in the xref must match
+   the octets), so decode the captured parts as latin1 — every byte of a
+   statement is < 0x100. */
+const pdfText = (blob) =>
+  blob.parts.map((part) => (typeof part === "string" ? part : Buffer.from(part).toString("latin1"))).join("");
+
+/* The statement table as the file carries it. The page footer ("Generated …" /
+   "Page 1 of 2") is furniture, drawn apart from the report lines, so it is not
+   part of the preview↔PDF comparison. */
+const statementText = (pdf) =>
+  [...pdf.matchAll(/\((.*?)\) Tj/g)]
+    .map((m) => m[1])
+    .filter((t) => t.trim() && !/^Generated /.test(t) && !/^Page \d+ of \d+$/.test(t))
+    .join("\n");
 
 test("PDF export works with the network completely down", async () => {
   const { window, downloads, blobs, fetchCount } = bootOffline({ records: [day("2026-09-21", "1250000")] });
@@ -201,7 +217,7 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
   assert.equal(feb2026.find((l) => l.startsWith("28 Feb")).trim(), "28 Feb");
   assert.equal(feb2026.some((l) => l.startsWith("29 Feb")), false);
 
-  const inPdf = [...pdf.matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]).filter((s) => s.trim()).join("\n");
+  const inPdf = statementText(pdf);
   const inPreview = previewText.split("\n").filter((s) => s.trim())
     .map((s) => s.replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?")).join("\n");
   assert.equal(inPdf, inPreview, "the preview must show exactly what the PDF contains");
@@ -267,7 +283,7 @@ test("the account report exports offline too", async () => {
   assert.match(accountPdf, /Savings 20,000/);
   assert.doesNotMatch(accountPdf, /1001/);
   assert.match(accountPdf, /12,50,000/);
-  const accountText = [...accountPdf.matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]).filter((s) => s.trim()).join("\n");
+  const accountText = statementText(accountPdf);
   const expected = window.statementLines("2026-09-01").filter((s) => s.trim())
     .map((s) => s.replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?")).join("\n");
   assert.equal(accountText, expected, "the account PDF is the same statement table");
@@ -312,7 +328,7 @@ test("pick a date, generate, preview, then download from the preview", async () 
   assert.equal(downloads[0].download, "BranchMarketingReport_Daily_Report_21_September_2026.pdf");
   assert.ok(!doc.querySelector("#pdfModal").classList.contains("show"), "preview should close after saving");
 
-  const inPdf = [...pdfText(blobs[0]).matchAll(/\((.*?)\) Tj/g)].map((m) => m[1]).filter((s) => s.trim()).join("\n");
+  const inPdf = statementText(pdfText(blobs[0]));
   const inPreview = previewText.split("\n").filter((s) => s.trim())
     .map((s) => s.replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?")).join("\n");
   assert.equal(inPdf, inPreview, "the preview must show exactly what the PDF contains");
@@ -649,4 +665,277 @@ test("closing the preview saves nothing", async () => {
   doc.querySelector("#closePdfPreview").click();
   assert.equal(blobs.length, 0);
   assert.equal(downloads.length, 0, "no file may be written unless Download is tapped");
+});
+
+test("the weekly statement keeps its en dash instead of printing a question mark", async () => {
+  const { window, blobs } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+  await new Promise((r) => setTimeout(r, 250));
+  window.renderReports("weekly", "2026-09-21");
+  window.document.querySelector("#downloadPDF").click();
+  window.document.querySelector("#pdfDownloadBtn").click();
+
+  const pdf = pdfText(blobs[0]);
+  /* WinAnsi byte 0x96 is the en dash; before this the writer printed "?" and a
+     weekly report read "20 September 2026 ? 24 September 2026". */
+  assert.equal(window.pdfEscape("20 September 2026 – 24 September 2026"), "20 September 2026 \\226 24 September 2026");
+  assert.ok(pdf.includes("(20 September 2026 \\226 24 September 2026) Tj"), "the en dash must reach the file");
+  assert.doesNotMatch(pdf, /2026 \? 24 September/);
+  assert.match(pdf, /\/Encoding \/WinAnsiEncoding/);
+  /* Bangla cannot be drawn by a base-14 font, but the Taka sign still must not
+     become a question mark in front of a figure. */
+  assert.equal(window.pdfEscape("৳ 30,79,541"), "Tk 30,79,541");
+
+  /* The xref table is written in bytes: every offset must land on its object. */
+  const offsets = [...pdf.matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  assert.ok(offsets.length >= 2);
+  offsets.forEach((at, i) => assert.ok(pdf.startsWith(`${i + 1} 0 obj`, at), `xref offset ${i} does not point at object ${i + 1}`));
+});
+
+test("a long statement repeats its column heading and numbers its pages", async () => {
+  const records = [];
+  for (let d = 1; d <= 30; d++) {
+    const r = day("2026-09-" + String(d).padStart(2, "0"), String(120000 + d * 1000));
+    r.accounts = [
+      { category: "Savings", count: "2", amount: "40000" },
+      { category: "Current", amount: "15000" },
+      { category: "MTDR", amount: "250000" },
+      { category: "DPS / Other", amount: "5000" }
+    ];
+    records.push(r);
+  }
+  const { window, blobs, downloads } = bootOffline({ records });
+  await new Promise((r) => setTimeout(r, 250));
+
+  const lines = window.statementLines("2026-09-01");
+  assert.ok(lines.length > 48, "this fixture must span more than one page");
+  assert.match(lines[48], /^Date\s+Places/, "a continuation page repeats the column heading");
+  assert.match(lines[49], /^-+ -+/);
+
+  window.renderReports("monthly", "2026-09-01");
+  const doc = window.document;
+  doc.querySelector("#downloadPDF").click();
+  assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /· 3 pages ·/);
+  const previewPages = [...doc.querySelectorAll(".pdfpage")];
+  assert.equal(previewPages.length, 3);
+  assert.match(previewPages[1].querySelector(".pdfpage-foot").textContent, /Page 2 of 3/,
+    "the preview shows the page number that will be in the file");
+  assert.match(previewPages[1].querySelector(".pdfpage-foot").textContent, /Generated /);
+
+  doc.querySelector("#pdfDownloadBtn").click();
+  assert.equal(downloads.length, 1);
+  const pdf = pdfText(blobs[0]);
+  assert.match(pdf, /\(Page 1 of 3\) Tj/);
+  assert.match(pdf, /\(Page 3 of 3\) Tj/);
+  assert.match(pdf, /\(Generated [^)]+\) Tj/);
+});
+
+test("the weekly statement, the dashboard and History agree on the branch's week", async () => {
+  /* weeklyStart/weeklyEnd is a setting; the statement used to hard-code Sunday
+     and a five-day span, so a branch that moved its week got a weekly report
+     that disagreed with its own dashboard and History. */
+  const { window } = bootOffline({
+    records: [day("2026-09-21", "1000000"), day("2026-09-25", "500000")],
+    now: FIXTURE_DAY
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  window.eval("settings.weeklyStart=1;settings.weeklyEnd=5;");
+
+  const lines = window.statementLines("2026-09-24", "weekly");
+  const text = lines.join("\n");
+  assert.match(text, /21 September 2026 – 25 September 2026/, "the statement names the configured week");
+  assert.equal(lines.some((l) => l.startsWith("20 Sep")), false, "Sunday is outside a Monday-Friday week");
+  assert.equal(lines.some((l) => l.startsWith("25 Sep")), true, "Friday is inside it");
+  assert.match(text, /Total Deposit: Tk 15,00,000/);
+
+  window.renderDashboard();
+  const weekDep = window.document.querySelector('#dashDeposit [data-dep="week"]').textContent.replace(/\s+/g, " ");
+  assert.match(weekDep, /15,00,000/, "the dashboard's This week row counts the same days");
+
+  window.renderHistory();
+  assert.match(window.document.querySelector("#history").textContent, /21 September 2026 – 25 September 2026/,
+    "History groups by the same week");
+});
+
+test("deleting a day asks for the PIN twice — 11235 by default", async () => {
+  const { window } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+  await new Promise((r) => setTimeout(r, 250));
+  const answers = [];
+  window.prompt = () => (answers.length ? answers.shift() : null);
+  const clickDelete = () => {
+    window.renderHistory();
+    window.document.querySelector(".del").click();
+  };
+  const toastText = () => window.document.querySelector("#toast").textContent;
+
+  /* Wrong first PIN: refused, and the app does not even ask a second time. */
+  answers.push("99999");
+  clickDelete();
+  assert.equal(window.eval("records.length"), 1, "a wrong PIN must delete nothing");
+  assert.equal(answers.length, 0, "the second prompt must not appear after a wrong first PIN");
+  assert.match(toastText(), /ভুল PIN/);
+
+  /* Right first PIN, wrong second: still nothing. */
+  answers.push("11235", "00000");
+  clickDelete();
+  assert.equal(window.eval("records.length"), 1);
+  assert.match(toastText(), /দ্বিতীয় PIN/);
+
+  /* Cancelling the second prompt is not a delete either. */
+  clickDelete();
+  assert.equal(window.eval("records.length"), 1);
+
+  /* 11235 twice: the day moves to Trash. */
+  answers.push("11235", "11235");
+  clickDelete();
+  assert.equal(window.eval("records.length"), 0);
+  assert.equal(window.eval("trash.length"), 1);
+  assert.match(toastText(), /Deleted/);
+});
+
+test("clearing all data needs the same PIN twice, and the PIN never leaves the device", async () => {
+  const { window } = bootOffline({ records: [day("2026-09-21", "1250000"), day("2026-09-22", "5000")] });
+  await new Promise((r) => setTimeout(r, 250));
+
+  /* The deletion PIN is device-only: it must not ride along in a cloud write. */
+  assert.equal(window.eval("JSON.stringify(sharedSettings()).includes('deletePin')"), false);
+
+  window.renderSettings();
+  const answers = ["11235", "00000"];
+  window.prompt = () => (answers.length ? answers.shift() : null);
+  window.document.querySelector("#clear").click();
+  assert.equal(window.eval("records.length"), 2, "a wrong second PIN must not wipe anything");
+
+  answers.push("11235", "11235");
+  window.document.querySelector("#clear").click();
+  assert.equal(window.eval("records.length"), 0);
+  assert.equal(window.eval("trash.length"), 2, "each cleared day leaves a tombstone");
+
+  /* …and a later merge must not pull the cleared days back out of the cloud. */
+  const resurrected = window.eval(`mergeWithCloud({
+    records: [${JSON.stringify(day("2026-09-21", "1250000"))}, ${JSON.stringify(day("2026-09-22", "5000"))}],
+    trash: [],
+    settings: {}
+  }).records.length`);
+  assert.equal(resurrected, 0, "cleared days must stay deleted when the cloud is read again");
+
+  /* A branch that changes the PIN in Settings keeps its own PIN afterwards. */
+  window.eval("settings.deletePin='4321';save();");
+  assert.equal(window.eval("deletePin()"), "4321");
+});
+
+test("the title block is centred — in the file and in the on-screen preview", async () => {
+  const { window, blobs } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+  await new Promise((r) => setTimeout(r, 250));
+  const doc = window.document;
+  window.renderReports("monthly", "2026-09-01");
+  doc.querySelector("#downloadPDF").click();
+
+  /* Six title lines — bank, branch, kind, period, zone, totals — in their own
+     centred block, and the table stays a left-aligned fixed-width block. */
+  const head = doc.querySelector(".pdfpage .pdfpage-head");
+  assert.ok(head, "the preview has a title block of its own");
+  const headLines = head.textContent.split("\n");
+  assert.equal(headLines.length, 6);
+  assert.equal(headLines[0], "FIRST SECURITY ISLAMI BANK PLC");
+  assert.match(headLines[5], /^Total Deposit: Tk /);
+  assert.ok(!doc.querySelector(".pdfpage-table").textContent.includes("FIRST SECURITY"),
+    "the table block must not swallow the title");
+  assert.match(doc.querySelector("style").textContent, /\.pdfpage-head\{text-align:center/,
+    "the block is centred on screen exactly as the PDF centres it");
+
+  /* The file itself centres those lines with the text matrix, well right of the
+     table's left margin. */
+  doc.querySelector("#pdfDownloadBtn").click();
+  const pdf = pdfText(blobs[0]);
+  const xOf = (label) => {
+    const m = pdf.match(new RegExp("1 0 0 1 ([0-9.]+) [0-9.]+ Tm\\n\\(" + label));
+    return m ? Number(m[1]) : null;
+  };
+  const titleX = xOf("FIRST SECURITY ISLAMI BANK PLC");
+  const rowX = xOf("21 Sep");
+  assert.ok(titleX !== null && rowX !== null, "both lines must be in the file");
+  assert.ok(titleX > rowX, `the title starts at ${titleX}, a table row at ${rowX}`);
+
+  /* A continuation page has no title block to centre — only the repeated
+     column heading and its rows. */
+  window.renderReports("monthly", "2026-09-01");
+  assert.equal(doc.querySelectorAll(".pdfpage-head").length, 1);
+});
+
+test("the table runs right up to the right margin — no unused strip of paper", async () => {
+  const { window } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+  await new Promise((r) => setTimeout(r, 250));
+  const cols = window.statementColumns();
+  const cells = cols.reduce((n, c) => n + c.width, 0) + (cols.length - 1);
+  const right = 16 + cells * 4.8; /* Courier 8pt advances 4.8pt per cell */
+  assert.ok(right <= 842 - 16, `the grid must stay inside the margins, ends at ${right}pt`);
+  assert.ok(right >= 826 - 8, `the grid must reach the right margin, ends at ${right}pt`);
+
+  window.renderReports("monthly", "2026-09-01");
+  const doc = window.document;
+  doc.querySelector("#downloadPDF").click();
+  /* Rows are trimmed of their trailing padding; the rule under the column
+     labels is not, so it shows where the grid really ends. */
+  const rules = doc.querySelector(".pdfpage-table").textContent.split("\n").filter((l) => /^-+$/.test(l.replace(/ /g, "")));
+  assert.ok(rules.length >= 1, "the labels sit on a full-width rule");
+  for (const rule of rules) assert.equal(rule.length, rules[0].length, "every rule is the same width");
+  const width = window.pdfTextWidth(rules[0], "Courier", 8, 0);
+  assert.ok(width > 800, `the grid is ${width.toFixed(1)}pt wide, the paper offers 810`);
+  assert.ok(width <= 810, `the grid must not pass the right margin (${width.toFixed(1)}pt)`);
+});
+
+test("a title line that is too long shrinks to the margins instead of running off the paper", async () => {
+  const longName = "TANTAR BRANCH " + "CORPORATE SUB BRANCH ".repeat(6);
+  const { window, blobs } = bootOffline({ records: [day("2026-09-24", "1000000")], settings: { branch: longName } });
+  await new Promise((r) => setTimeout(r, 250));
+  window.renderReports("daily", "2026-09-24");
+  const doc = window.document;
+  doc.querySelector("#downloadPDF").click();
+  doc.querySelector("#pdfDownloadBtn").click();
+
+  const pdf = pdfText(blobs[0]);
+  const spans = [...pdf.matchAll(/\/(F\d) ([\d.]+) Tf\n1 0 0 1 ([\d.]+) [\d.]+ Tm\n\((.*?)\) Tj/g)]
+    .map((m) => ({ font: m[1], size: Number(m[2]), x: Number(m[3]), text: m[4] }));
+  const title = spans.find((s) => s.text.includes("CORPORATE SUB BRANCH"));
+  assert.ok(title, "the long branch name is still printed in full");
+  assert.ok(title.size < 9.5, `it is set smaller than the usual 9.5pt (${title.size}pt)`);
+  const named = { F1: "Courier", F2: "Courier-Bold", F3: "Helvetica", F4: "Helvetica-Bold" };
+  const width = window.pdfTextWidth(title.text, named[title.font], title.size, 0);
+  assert.ok(title.x >= 16 && title.x + width <= 826,
+    `the line fits the margins: ${title.x.toFixed(1)} + ${width.toFixed(1)} = ${(title.x + width).toFixed(1)}`);
+});
+
+test("a full month is fitted onto one page instead of spilling onto an almost empty second", async () => {
+  const records = [];
+  for (let d = 1; d <= 30; d++) {
+    const date = `2026-09-${String(d).padStart(2, "0")}`;
+    const row = day(date, "1000000");
+    /* A few days opened two kinds of account, so several rows run to two lines
+       — that is what used to push a 30-day month over the 48-line page. */
+    if (d % 4 === 0) {
+      row.accounts = [
+        { category: "Savings", count: "2", amount: "40000" },
+        { category: "MTDR", count: "1", amount: "250000" }
+      ];
+    }
+    records.push(row);
+  }
+  const { window, blobs } = bootOffline({ records });
+  await new Promise((r) => setTimeout(r, 250));
+  const doc = window.document;
+  window.renderReports("monthly", "2026-09-01");
+  doc.querySelector("#downloadPDF").click();
+  assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /· 1 page/,
+    "the preview knows the month fits on one page");
+  doc.querySelector("#pdfDownloadBtn").click();
+  const pdf = pdfText(blobs[0]);
+  assert.equal(Number(pdf.match(/\/Count (\d+)/)[1]), 1, "one page in the file");
+  assert.match(pdf, /\(Page 1 of 1\) Tj/);
+
+  /* Fitted, not squeezed off the paper: the last report line still sits above
+     the footer rule (26pt) and its text (15pt). */
+  const ys = [...pdf.matchAll(/1 0 0 1 [\d.]+ ([\d.]+) Tm/g)].map((m) => Number(m[1])).filter((y) => y > 26);
+  assert.ok(ys.length > 0, "the page carries report lines above the footer");
+  const lastY = Math.min(...ys);
+  assert.ok(lastY >= 38, `the last report line sits at ${lastY}pt, clear of the footer`);
 });

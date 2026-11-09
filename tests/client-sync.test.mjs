@@ -207,7 +207,7 @@ function bootApp({
         const absolute = /^https?:/.test(url) ? url : "https://example.test" + url;
         const req = new Request(absolute, init || {});
         const body = init && typeof init.body === "string" ? JSON.parse(init.body) : null;
-        requests.push({ method: req.method, body, live: isLive, url });
+        requests.push({ method: req.method, body, live: isLive, url, headers: Object.fromEntries(req.headers.entries()) });
 
         // Simulate a competing device winning the race before this write lands.
         if (req.method === "POST" && onFirstPost && !raced) {
@@ -490,8 +490,14 @@ test("the Save button sits under everything it saves, and it saves all of it", a
   assert.equal(save.closest(".settings-card"), null, "it is not buried inside one section");
 
   /* The profile fields are grouped, not one long unbroken list of inputs. */
-  const groups = [...doc.querySelectorAll("#settings .settings-group")].map((g) => g.textContent.trim());
+  const profileCard = doc.querySelectorAll("#settings .settings-card")[0];
+  const groups = [...profileCard.querySelectorAll(".settings-group")].map((g) => g.textContent.trim());
   assert.deepEqual(groups, ["Branch", "Manager", "Monthly target"]);
+
+  /* The deletion PIN lives with App security, and the same Save button writes it. */
+  const securityCard = doc.querySelector("#settings .security-card");
+  assert.ok(securityCard.querySelector("#sDeletePin"), "the deletion PIN is editable");
+  assert.equal(after(securityCard.querySelector("#sDeletePin")), true);
   const profile = doc.querySelectorAll("#settings .settings-card")[0];
   assert.deepEqual(
     [...profile.querySelectorAll("input")].map((i) => i.id),
@@ -899,4 +905,43 @@ test("writing the old sync switches back does not turn anything off", async () =
   }), "save() must strip the retired switches");
   assert.equal(window.liveInfo().enabled, true);
   assert.notEqual(window.liveInfo().state, "disabled");
+});
+
+test("a stored write token rides along on writes and never on reads", async () => {
+  const backend = makeBackend(null);
+  const { window, requests } = bootApp({
+    backend,
+    holdUpload: true,
+    storage: { bmr_v1_writeToken: "s3cret-token" }
+  });
+  assert.ok(await waitUntil(() => typeof window.syncNow === "function"));
+  assert.ok(await waitUntil(() => window.eval("pendingCount()") >= 0));
+
+  window.eval("settings.branch='Tantar Branch';queueSettingsChange();");
+  const res = await window.syncNow("manual");
+  assert.equal(res.error, undefined, JSON.stringify(res.error && res.error.message));
+
+  const posts = requests.filter((r) => r.method === "POST");
+  assert.ok(posts.length > 0, "the edit was never uploaded");
+  assert.equal(posts[0].headers["x-fsib-token"], "s3cret-token");
+  const reads = requests.filter((r) => r.method === "GET" && !r.live);
+  assert.ok(reads.length > 0);
+  reads.forEach((r) => assert.equal(r.headers["x-fsib-token"], undefined, "a public read must not carry the token"));
+});
+
+test("opening the app with ?token=… stores the token on the device and keeps it out of the cloud", async () => {
+  const backend = makeBackend(null);
+  const { window, requests } = bootApp({
+    backend,
+    url: "https://example.test/?token=fresh-token",
+    holdUpload: true
+  });
+  assert.ok(await waitUntil(() => typeof window.syncNow === "function"));
+  assert.equal(window.localStorage.getItem("bmr_v1_writeToken"), "fresh-token");
+
+  await window.syncNow("manual");
+  const posts = requests.filter((r) => r.method === "POST");
+  posts.forEach((p) => assert.equal(p.headers["x-fsib-token"], "fresh-token"));
+  assert.equal(JSON.stringify(posts.map((p) => p.body)).includes("fresh-token"), false,
+    "the token is a device secret, not a setting — it must never be uploaded");
 });

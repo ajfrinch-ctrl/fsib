@@ -240,6 +240,49 @@ export function applyWrite(current: CloudState, body: unknown, now?: string): Wr
 
 export const ALLOWED_ORIGINS_ENV = "FSIB_ALLOWED_ORIGINS";
 
+/* ------------------------------------------------------------------
+   Optional write token
+
+   GET has always been public on purpose: a share link (?view=1) has to read
+   the cloud without a credential, and no secret ships in the page. Writes were
+   public too, which meant anyone who learned the deployment URL could POST a
+   replacement document — or DELETE the whole thing — from a curl command.
+
+   Setting FSIB_WRITE_TOKEN on the site closes that hole without changing the
+   read contract: POST/PUT/DELETE then need `x-fsib-token: <the same value>`.
+   The browser keeps the token on the device (Settings is not the place for a
+   secret that every phone would then upload), so it is never part of the
+   synced state. Leave the variable unset and nothing changes.
+------------------------------------------------------------------ */
+
+export const WRITE_TOKEN_ENV = "FSIB_WRITE_TOKEN";
+export const WRITE_TOKEN_HEADER = "x-fsib-token";
+
+/** The configured write token, or "" when writes are open (the default). */
+export function configuredWriteToken(): string {
+  const raw = typeof process !== "undefined" && process.env ? process.env[WRITE_TOKEN_ENV] : "";
+  return String(raw || "").trim();
+}
+
+/**
+ * Compared without an early exit on the first differing byte, so a wrong token
+ * costs the same time whatever it got right. Not a substitute for TLS — it just
+ * keeps a timing oracle out of the check.
+ */
+function tokensMatch(given: string, expected: string): boolean {
+  if (!given || given.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
+export function writeAuthorized(req: Request): boolean {
+  const expected = configuredWriteToken();
+  if (!expected) return true;
+  const given = String(req.headers.get(WRITE_TOKEN_HEADER) || "").trim();
+  return tokensMatch(given, expected);
+}
+
 /** Configured origins, or ["*"] — read per request so a test can set it. */
 export function allowedOrigins(): string[] {
   const raw = typeof process !== "undefined" && process.env ? process.env[ALLOWED_ORIGINS_ENV] : "";
@@ -257,7 +300,7 @@ export function corsHeaders(req: Request): Record<string, string> {
   const any = allow.includes("*");
   const headers: Record<string, string> = {
     "access-control-allow-methods": "GET, HEAD, POST, PUT, DELETE, OPTIONS",
-    "access-control-allow-headers": "content-type, accept, if-none-match",
+    "access-control-allow-headers": "content-type, accept, if-none-match, x-fsib-token",
     /* The app reads both of these off the response, so they must be exposed. */
     "access-control-expose-headers": "etag, x-live-max-wait-ms",
     "access-control-max-age": "600",
@@ -319,6 +362,15 @@ export function createSyncHandler(adapter: BlobAdapter) {
           },
           { etag }
         );
+      }
+
+      /* Writes only. Reads stay open (the static share view depends on it). */
+      if ((method === "POST" || method === "PUT" || method === "DELETE") && !writeAuthorized(req)) {
+        return jsonResponse(401, {
+          ok: false,
+          error: "write-token-required",
+          message: `This deployment requires the ${WRITE_TOKEN_HEADER} header on writes. Open the app once with ?token=… to store it on the device.`
+        });
       }
 
       if (method === "POST" || method === "PUT") {
