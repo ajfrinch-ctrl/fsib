@@ -378,6 +378,12 @@ input[type=date],input[type=month]{min-height:46px}
 .pdfpage-no{font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
 .pdfpage pre{margin:0;overflow-x:auto;white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:1.55;-webkit-overflow-scrolling:touch}
 .pdfpage.statement pre{font-size:8.5px;line-height:1.35}
+/* The first six lines of a statement are its title block. The file centres them
+   with the PDF text matrix; the preview centres them the same way, so what is on
+   screen is what gets printed instead of a left-aligned wall of monospace. */
+.pdfpage-head{text-align:center;font-weight:800;color:var(--ink);letter-spacing:.2px}
+.pdfpage-table{margin:0}
+.pdfpage-foot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);margin-top:8px;padding-top:6px;font-size:9.5px;font-weight:700;color:var(--muted)}
 .dark .pdfpage{background:var(--soft)}
 
 .empty{text-align:center;color:var(--muted);padding:28px}
@@ -531,6 +537,19 @@ function cloudOrigin(){
 }
 const CLOUD_ORIGIN=cloudOrigin();
 const CLOUD_API=CLOUD_ORIGIN+SYNC_CONFIG.API_PATH;
+/* Optional write token. Reads are public (a share link has to work); a deploy
+   that sets FSIB_WRITE_TOKEN requires this header on writes. The token is a
+   property of this device, exactly like the PIN, so it is never uploaded:
+   opening the app once with ?token=… stores it here. No token set on the
+   server means no header is sent and nothing changes. */
+const WRITE_TOKEN_KEY='bmr_v1_writeToken';
+function writeToken(){
+  try{
+    const q=new URLSearchParams(location.search).get('token');
+    if(q){localStorage.setItem(WRITE_TOKEN_KEY,q);return q}
+    return localStorage.getItem(WRITE_TOKEN_KEY)||'';
+  }catch(e){return ''}
+}
 
 /* Real-time config — the /api/live long-poll channel plus instant uploads.
 
@@ -586,7 +605,7 @@ const K='bmr_v1_', $=s=>document.querySelector(s), $$=s=>[...document.querySelec
    the branch hand-edited is left alone. */
 const treasuryTemplate='Attn : Head of Treasury.\n\nDaily Report Date : {{date}}\n\n{{team}} ({{zone}} Zone)\n\nTotal Branch: {{branches}}\nReported Branch: {{branch}}\n\nTotal Places Visited: {{visits}}\n\nTotal Deposit: {{depositLac}}\n\nRegd.\n\n{{manager}}\n{{managerDesignation}}\n{{branch}}';
 const LEGACY_TREASURY_TEMPLATE='Attn : Head of Treasury.\n\nDaily Report Date : {{date}}\n\n{{team}} ({{zone}} Zone)\n\nTotal Branch: {{branches}}\nReported Branch: {{branch}}\n\nTotal Places Visited: {{visits}}\n\nTotal Accounts: {{accounts}}\n\nTotal Deposit: Tk {{deposit}} ({{depositLac}})\n\nRegd.\n\n{{manager}}\n{{managerDesignation}}\n{{branch}}';
-const DEFAULT_SETTINGS={branch:'Tantar Branch',zone:'Cumilla',team:'Team-8',totalBranch:21,target:0,theme:'system',weeklyStart:0,weeklyEnd:4,manager:'Harun Or Rashid',managerDesignation:'Manager',template:treasuryTemplate,autoLock:0,lastBackup:''};
+const DEFAULT_SETTINGS={branch:'Tantar Branch',zone:'Cumilla',team:'Team-8',totalBranch:21,target:0,theme:'system',weeklyStart:0,weeklyEnd:4,manager:'Harun Or Rashid',managerDesignation:'Manager',template:treasuryTemplate,autoLock:0,lastBackup:'',deletePin:'11235'};
 /* Merge over the defaults: a stored or cloud settings object written by an
    older build can be missing keys, and a missing weeklyStart used to take the
    History screen down with an invalid date. */
@@ -677,8 +696,7 @@ function renderDashboard(){
      window History groups by and the weekly report is filed against. */
   const dayOf=d=>new Date(d+'T12:00');
   const shift=(d,n)=>{const x=dayOf(d);x.setDate(x.getDate()+n);return x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate())};
-  const weekStart=shift(t,-(((dayOf(t).getDay())+7-(Number(settings.weeklyStart)||0))%7));
-  const weekEnd=shift(weekStart,Math.max(0,(Number(settings.weeklyEnd)||0)-(Number(settings.weeklyStart)||0)));
+  const w=weekRange(t),weekStart=w.start,weekEnd=w.end;
   const inRange=(a,b)=>records.filter(r=>r.date>=a&&r.date<=b);
   const acOf=a=>a.reduce((x,r)=>x+accountsCount(r),0);
   const acDepOf=a=>a.reduce((x,r)=>x+accountsTotal(r),0);
@@ -715,7 +733,6 @@ function renderDashboard(){
     const a=monthTypes[type];
     return `<div><div class="ac-type-meta"><b>${type}</b><span>${money(a.count)} · ৳ ${money(a.amount)}</span></div><div class="ac-type-track" aria-hidden="true"><i style="width:${a.count/maxTypeCount*100}%;background:${color}"></i></div></div>`;
   }).join('');
-  const weekNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
   /* last seven days (today last) as a small bar chart */
   const dayKeys=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);dayKeys.push(x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate()));}
   const recOf=k=>records.find(z=>z.date===k);
@@ -755,7 +772,7 @@ function renderDashboard(){
       <div class="prow phead cols2"><span class="pname">Period</span><span class="pdep">Deposit (\u09f3)</span></div>
       ${depRows}
     </div>
-    <div class="pnote">Deposit = cash, clearing/BFTN, RTGS, NPSB, agent outlet (official Total Deposit — account opening money is never added). Week: ${weekNames[Number(settings.weeklyStart)||0]}\u2013${weekNames[(Number(settings.weeklyEnd)||4)%7]}, ${dateShort(weekStart)} to ${dateShort(weekEnd)}. Last 30 days includes today.</div>
+    <div class="pnote">Deposit = cash, clearing/BFTN, RTGS, NPSB, agent outlet (official Total Deposit — account opening money is never added). Week: ${WEEK_NAMES[new Date(w.start+'T12:00').getDay()]}\u2013${WEEK_NAMES[new Date(w.end+'T12:00').getDay()]}, ${dateShort(weekStart)} to ${dateShort(weekEnd)} (${w.days} days). Last 30 days includes today.</div>
   </div>
   <div class="card dash-periods" id="dashAccounts">
     <div class="dh-row"><div class="sectiontitle">Accounts Opening</div><span class="pill">${monthAc} this month</span></div>
@@ -848,11 +865,32 @@ function setStep(n,done){const s=$$('#entrySteps .estep')[n-1];if(!s)return;s.cl
 function calcEntry(){if(!$('#form'))return;let r=currentForm();$('#depTotal').textContent='৳ '+money(total(r));$('#depLac').textContent='('+lac(total(r))+')';$('#saveTotal').textContent='৳ '+money(total(r));$('#acCount').textContent=accountsCount(r);$('#acTotal').textContent='৳ '+money(accountsTotal(r));const dt=$('#entryDateTitle');if(dt)dt.textContent=($('#date').value&&$('#date').value!==today())?dateText($('#date').value):'Today\u2019s report';setStep(1,true);setStep(2,total(r)>0);setStep(3,r.accounts.length>0)}
 function bindEntry(){let f=$('#form');$$('#entrySteps .estep').forEach(b=>b.onclick=()=>{const s=document.getElementById(b.dataset.sec);if(s)s.scrollIntoView({behavior:'smooth',block:'start'})});f.addEventListener('input',e=>{if(e.target.classList.contains('amount')){let p=e.target.selectionStart;e.target.value=e.target.value.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[^0-9.]/g,'');e.target.setSelectionRange(p,p)}if(e.target.classList.contains('acount')){let p=e.target.selectionStart;e.target.value=e.target.value.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[^0-9]/g,'');e.target.setSelectionRange(p,p)}saveDraft();$('#draftStatus').textContent='Draft saved · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});calcEntry()});f.addEventListener('focusout',e=>{if(e.target.classList&&e.target.classList.contains('amount')){const n=num(e.target.value);if(n>0)e.target.value=money(n)}});f.onclick=e=>{if(e.target.id==='addAccount'){$('#accounts').insertAdjacentHTML('beforeend',accountRow());const n=$('#accounts').lastElementChild;if(n)n.querySelector('.acat').focus();calcEntry()}if(e.target.classList.contains('remove')){const row=e.target.closest('.account');if(row){if($$('.account').length>1)row.remove();else $('#accounts').innerHTML=accountRow()}}calcEntry()};f.onsubmit=e=>{e.preventDefault();saveRecord()}}
 function saveRecord(){let r=currentForm();if(!r.date)return toast('তারিখ নির্বাচন করুন');if(r.accounts.some(a=>num(a.amount)<0)||total(r)<0)return toast('Negative amount অনুমোদিত নয়');let index=records.findIndex(x=>x.date===r.date);if(index>=0&&!confirm('Data already exists for this date. Update existing data?'))return;r.created=index>=0?records[index].created:new Date().toISOString();records[index>=0?index:records.length]=r;queueRecordChange(r.date,(index>=0?'UPDATE':'CREATE'),r);save();localStorage.removeItem(K+'draft');toast(index>=0?'Daily data updated successfully':'Daily data saved successfully');renderDashboard();calcEntry();openShareModal(r);window.open(whatsappLink(message(r)),'_blank')}
-function weekLabel(d){let x=new Date(d+'T12:00'),day=x.getDay(),start=new Date(x);start.setDate(x.getDate()-((day+7-settings.weeklyStart)%7));let end=new Date(start);end.setDate(start.getDate()+4);return dateText(start.toISOString().slice(0,10))+' – '+dateText(end.toISOString().slice(0,10))}function renderHistory(){let q='';function draw(){let filtered=[...records].filter(r=>JSON.stringify(r).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date));let groups={};filtered.forEach(r=>(groups[weekLabel(r.date)]??=[]).push(r));$('#history').innerHTML=`<div class="sectionhead"><div><h2>Old Data & History</h2></div><span class="pill">${records.length} saved</span></div><input id="search" type="search" inputmode="search" autocomplete="off" aria-label="Search saved records" placeholder="Search date, account, location, amount..." value="${esc(q)}"><div id="historyList">${Object.entries(groups).map(([w,rs])=>`<div class="sectionhead"><h2>${w}</h2><span class="small">৳ ${money(rs.reduce((a,r)=>a+total(r),0))} · ${rs.reduce((a,r)=>a+visits(r),0)} visits</span></div>${rs.map(r=>`<article class="card record"><div class="recordtop"><span>${dateText(r.date)}</span><span class="pill">৳ ${money(total(r))}</span></div><p class="small">${visits(r)} places · ${accountsCount(r)} accounts</p><div class="actions"><button class="outline edit" data-date="${r.date}">Edit</button><button class="secondary history-share" data-date="${r.date}">WhatsApp Share</button><button class="danger del" data-date="${r.date}">Delete</button></div></article>`).join('')}`).join('')||'<div class="empty">No matching saved data.</div>'}</div>`;$('#search').oninput=e=>{q=e.target.value;draw()};$$('.edit').forEach(b=>b.onclick=()=>{nav('entry');renderEntry(records.find(r=>r.date===b.dataset.date))});$$('.history-share').forEach(b=>b.onclick=()=>openShareModal(records.find(r=>r.date===b.dataset.date)));$$('.del').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.date))}draw()}
-function deleteRecord(d){if(!confirm('Delete this daily record? It can be restored from Trash.'))return;let i=records.findIndex(r=>r.date===d),r=records.splice(i,1)[0];trash.push({...r,deleted:new Date().toISOString()});queueRecordDelete(d);save();toast('Deleted. Available in Trash.');renderHistory();renderDashboard()}
+function weekLabel(d){const w=weekRange(d);return dateText(w.start)+' – '+dateText(w.end)}function renderHistory(){let q='';function draw(){let filtered=[...records].filter(r=>JSON.stringify(r).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date));let groups={};filtered.forEach(r=>(groups[weekLabel(r.date)]??=[]).push(r));$('#history').innerHTML=`<div class="sectionhead"><div><h2>Old Data & History</h2></div><span class="pill">${records.length} saved</span></div><input id="search" type="search" inputmode="search" autocomplete="off" aria-label="Search saved records" placeholder="Search date, account, location, amount..." value="${esc(q)}"><div id="historyList">${Object.entries(groups).map(([w,rs])=>`<div class="sectionhead"><h2>${w}</h2><span class="small">৳ ${money(rs.reduce((a,r)=>a+total(r),0))} · ${rs.reduce((a,r)=>a+visits(r),0)} visits</span></div>${rs.map(r=>`<article class="card record"><div class="recordtop"><span>${dateText(r.date)}</span><span class="pill">৳ ${money(total(r))}</span></div><p class="small">${visits(r)} places · ${accountsCount(r)} accounts</p><div class="actions"><button class="outline edit" data-date="${r.date}">Edit</button><button class="secondary history-share" data-date="${r.date}">WhatsApp Share</button><button class="danger del" data-date="${r.date}">Delete</button></div></article>`).join('')}`).join('')||'<div class="empty">No matching saved data.</div>'}</div>`;$('#search').oninput=e=>{q=e.target.value;draw()};$$('.edit').forEach(b=>b.onclick=()=>{nav('entry');renderEntry(records.find(r=>r.date===b.dataset.date))});$$('.history-share').forEach(b=>b.onclick=()=>openShareModal(records.find(r=>r.date===b.dataset.date)));$$('.del').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.date))}draw()}
+function deleteRecord(d){if(!confirm('Delete this daily record? It can be restored from Trash.'))return;if(!confirmWithDeletePin())return;let i=records.findIndex(r=>r.date===d),r=records.splice(i,1)[0];if(!r)return;trash.push({...r,deleted:new Date().toISOString()});queueRecordDelete(d);save();toast('Deleted. Available in Trash.');renderHistory();renderDashboard()}
+/* ---------- one definition of the branch week ----------
+   weeklyStart..weeklyEnd (Sunday-Thursday by default) is a setting, and the
+   dashboard, History and the weekly report all have to agree on it. Each of
+   them used to compute the window itself; two of the three hard-coded Sunday,
+   and one hard-coded a five-day span, so a branch that moved its week got a
+   weekly statement, a History group and a "This week" row that disagreed.
+   The span wraps (weeklyEnd may be earlier in the week than weeklyStart). */
+const WEEK_NAMES=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+function weekRange(ref){
+  const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  const startDow=((Math.floor(Number(settings.weeklyStart))||0)%7+7)%7;
+  const rawEnd=Number(settings.weeklyEnd);
+  const endDow=Number.isFinite(rawEnd)?((Math.floor(rawEnd)%7)+7)%7:4;
+  const span=((endDow-startDow)+7)%7;
+  const x=new Date(String(ref||today()).slice(0,10)+'T12:00');
+  const start=new Date(x);
+  start.setDate(x.getDate()-((x.getDay()-startDow+7)%7));
+  const end=new Date(start);
+  end.setDate(start.getDate()+span);
+  return {start:iso(start),end:iso(end),days:span+1};
+}
 function reportRange(type, ref){
   if(type==='daily') return {label:'Daily Report · '+dateText(ref),records:records.filter(r=>r.date===ref)};
-  if(type==='weekly'){let x=new Date(ref+'T12:00'),start=new Date(x);start.setDate(x.getDate()-x.getDay()),end=new Date(start);end.setDate(start.getDate()+4);let a=start.toISOString().slice(0,10),b=end.toISOString().slice(0,10);return {label:'Weekly Report · '+dateText(a)+' – '+dateText(b),records:records.filter(r=>r.date>=a&&r.date<=b)};}
+  if(type==='weekly'){const w=weekRange(ref);return {label:'Weekly Report · '+dateText(w.start)+' – '+dateText(w.end),records:records.filter(r=>r.date>=w.start&&r.date<=w.end)};}
   let m=ref.slice(0,7);return {label:'Monthly Report · '+new Date(m+'-01T12:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'}),records:records.filter(r=>r.date.startsWith(m))};
 }
 function buildReport(type,ref){
@@ -868,8 +906,7 @@ function periodShift(type,ref,dir){
 function periodAtEnd(type,ref){
   const t=today();
   if(type==='monthly')return ref.slice(0,7)>=t.slice(0,7);
-  const wk=d=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()-x.getDay());return x.toISOString().slice(0,10)};
-  return type==='weekly'?wk(ref)>=wk(t):ref>=t;
+  return type==='weekly'?weekRange(ref).start>=weekRange(t).start:ref>=t;
 }
 /* One shared control strip for all three report views: view tabs, period kind
    and a prev/next period picker. Every choice applies at once \u2014 no Generate
@@ -918,7 +955,7 @@ function renderReports(type='monthly',ref=today()){
   const isM=type==='monthly';
   const pct=settings.target&&isM?Math.min(100,d.dep/settings.target*100):0;
   const rem=Math.max(0,num(settings.target)-d.dep);
-  const calDays=isM?new Date(+ref.slice(0,4),+ref.slice(5,7),0).getDate():(type==='weekly'?5:1);
+  const calDays=isM?new Date(+ref.slice(0,4),+ref.slice(5,7),0).getDate():(type==='weekly'?weekRange(ref).days:1);
   const depTotal=d.dep||0;
   const depRows=Object.entries(d.methods).map(([k,x])=>{
     const share=depTotal>0?x/depTotal*100:0;
@@ -957,20 +994,59 @@ function renderAccountReport(type='monthly',ref=today()){
   $('#accountPage').onclick=()=>renderAccountReport(type,ref);
   const ee=$('#repEmptyEntry');if(ee)ee.onclick=()=>nav('entry');
 }
-function pdfEscape(s){return String(s).replace(/[\\()]/g,'\\$&').replace(/[^\x20-\x7E]/g,'?')}
+/* ---------- PDF text ----------
+   A PDF text string is written in WinAnsiEncoding, so the punctuation this
+   report already uses — the en dash of a weekly range, the middle dot of a
+   header — survives into the file. Before this, every character above 0x7E
+   became "?", which is why a weekly statement read
+   "20 September 2026 ? 24 September 2026". A base-14 font cannot draw Bangla
+   script at all, so Bangla digits are converted, the Taka sign becomes "Tk",
+   and Bangla letters are the only characters that still fall back to "?". */
+const PDF_WINANSI={0x2013:0x96,0x2014:0x97,0x2018:0x91,0x2019:0x92,0x201c:0x93,0x201d:0x94,0x2022:0x95,0x2026:0x85,0x00b7:0xb7,0x00a0:0x20};
+function pdfSanitize(s){
+  let t=String(s==null?'':s)
+    .replace(/\u09f3/g,'Tk')
+    .replace(/[\u09e6-\u09ef]/g,d=>String(d.charCodeAt(0)-0x09e6));
+  try{t=t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')}catch(e){}
+  t=t.replace(/[\u2013\u2014\u2018\u2019\u201c\u201d\u2022\u2026\u00b7\u00a0]/g,c=>String.fromCharCode(PDF_WINANSI[c.charCodeAt(0)]));
+  return t.replace(/[^\x20-\x7e\u0080-\u00ff]/g,'?');
+}
+function pdfEscape(s){
+  return pdfSanitize(s)
+    .replace(/[\\()]/g,'\\$&')
+    .replace(/[\x80-\xff]/g,c=>'\\'+c.charCodeAt(0).toString(8).padStart(3,'0'));
+}
 /* Base-14 font widths (per 1000 units) so header text can be centred exactly. */
 const PDF_W={
 Helvetica:{32:278,45:333,46:278,48:556,49:556,50:556,51:556,52:556,53:556,54:556,55:556,56:556,57:556,58:278,59:278,63:556,91:333,92:278,93:333,124:278,65:667,66:667,67:722,68:722,69:667,70:611,71:778,72:722,73:278,74:500,75:667,76:556,77:833,78:722,79:778,80:667,81:778,82:722,83:667,84:611,85:722,86:667,87:944,88:667,89:667,90:611,97:556,98:556,99:500,100:556,101:556,102:278,103:556,104:556,105:222,106:222,107:500,108:222,109:833,110:556,111:556,112:556,113:556,114:333,115:500,116:278,117:556,118:500,119:722,120:500,121:500,122:500},
 'Helvetica-Bold':{32:278,45:333,46:278,48:556,49:556,50:556,51:556,52:556,53:556,54:556,55:556,56:556,57:556,58:278,59:278,63:611,124:278,65:722,66:722,67:722,68:722,69:722,70:667,71:778,72:778,73:333,74:667,75:722,76:611,77:889,78:778,79:778,80:667,81:778,82:722,83:667,84:611,85:722,86:667,87:944,88:667,89:667,90:611,97:556,98:611,99:556,100:611,101:556,102:333,103:611,104:611,105:278,106:278,107:556,108:278,109:889,110:611,111:611,112:611,113:611,114:389,115:556,116:333,117:611,118:556,119:778,120:556,121:556,122:500}
 };
 function pdfTextWidth(text,fontName,size,ts){
+  const s=pdfSanitize(text);
+  /* Courier is monospaced: every glyph, space included, advances 600/1000 em.
+     Measuring it with the proportional table below under-read the table rows by
+     about a third, which is how a full-width grid can look half empty. */
+  if(/^Courier/.test(fontName))return s.length*0.6*size+Math.max(0,s.length-1)*(ts||0);
   const W=PDF_W[fontName]||PDF_W.Helvetica;
-  const s=String(text);let w=0;
+  let w=0;
   for(let i=0;i<s.length;i++)w+=(W[s.charCodeAt(i)]||500);
   return w/1000*size+Math.max(0,s.length-1)*(ts||0);
 }
+/* Latin-1 bytes: every character of the finished file is < 0x100, so the xref
+   offsets below are byte offsets even on a host that encodes strings as UTF-8. */
+function pdfBytes(s){const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&0xff;return a}
+function pdfStamp(){
+  try{return new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+  catch(e){return new Date().toISOString().slice(0,16).replace('T',' ')}
+}
+/* One footer line per page: when it was generated, which branch, and "Page 1 of
+   2" — a two-page monthly statement without a page number is a loose sheet. */
+function pdfFooter(pageNo,pages,stamp){
+  const branch=String((typeof settings!=='undefined'&&settings&&settings.branch)||'Tantar Branch').toUpperCase();
+  return {left:'Generated '+(stamp||pdfStamp())+' \u00b7 '+branch,right:'Page '+pageNo+' of '+pages};
+}
 /* Offline PDF export: the file bytes are assembled right here in the browser
-   and handed to the OS through a blob URL \u2014 no server, no library, no network.
+   and handed to the OS through a blob URL — no server, no library, no network.
    The download works in airplane mode; the preview on screen is the exact
    report selection being exported. */
 function savePdf(lines,filename,layout){
@@ -985,7 +1061,9 @@ function savePdf(lines,filename,layout){
      one Tj per statement line, in order — so the file still holds exactly
      the table, only typeset with hierarchy and colour. */
   const BLUE='0.118 0.435 0.851',NAVY='0.071 0.137 0.239',INK='0.122 0.161 0.216',GREY='0.420 0.447 0.502',RULE='0.635 0.663 0.706',SOFT='0.933 0.957 0.988';
+  const BAND='0.878 0.914 0.965',ZEBRA='0.972 0.980 0.992',GITTER='0.804 0.831 0.871';
   const MONTH=/^(0[1-9]|[12][0-9]|3[01]) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) /;
+  const n2=n=>Math.round(n*100)/100;
   function styleOf(line,gi,head){
     if(head){
       if(gi===0)return{f:'F4',s:13,c:NAVY,center:1};
@@ -1001,6 +1079,11 @@ function savePdf(lines,filename,layout){
     if(/^TOTAL/.test(line))return{f:'F2',s:L.size,c:NAVY};
     return{f:'F1',s:L.size,c:MONTH.test(line)?INK:GREY};
   }
+  /* Courier advances 600/1000 em, which is what turns the statement's fixed
+     character columns into x positions for the table chrome. */
+  const cw=L.size*0.6;
+  const cols=L.cols&&L.cols.length?L.cols:null;
+  const stamp=L.stamp||pdfStamp();
   let objects=['<< /Type /Catalog /Pages 2 0 R >>',''];let pageIds=[];
   chunks.forEach((page,pi)=>{
     const head=pi===0&&/^FIRST SECURITY/.test(page[0]||'');
@@ -1009,27 +1092,87 @@ function savePdf(lines,filename,layout){
       const bottom=L.top-8*L.leading-8;
       deco+=SOFT+' rg 0 '+bottom+' '+L.width+' '+(L.height-bottom)+' re f\n';
     }
-    deco+='0.800 0.827 0.863 rg '+L.x+' 24 '+(L.width-2*L.x)+' 1 re f\n'+BLUE+' rg '+(L.width-L.x-12)+' 19 12 12 re f\n';
+    /* Table chrome — column band, zebra rows, TOTAL band, column rules — is
+       drawn before BT, so it always sits under the type and never changes a
+       character of the statement itself. */
+    const labelIdx=page.findIndex(l=>/^Date\s+Places/.test(String(l)));
+    if(labelIdx>=0&&cols){
+      const colX=[];let cx=L.x;
+      cols.forEach(c=>{colX.push(cx);cx+=(c.width+1)*cw;});
+      const tableRight=colX[colX.length-1]+cols[cols.length-1].width*cw;
+      const tableLeft=L.x-4;
+      let lastIdx=labelIdx;
+      page.forEach((l,i)=>{if(i>=labelIdx&&String(l).trim())lastIdx=i;});
+      const labelY=L.top-labelIdx*L.leading;
+      const bottomY=L.top-lastIdx*L.leading-3;
+      const tableW=tableRight-tableLeft+8;
+      deco+=BAND+' rg '+n2(tableLeft)+' '+n2(labelY-3)+' '+n2(tableW)+' '+(L.leading-1)+' re f\n';
+      /* A day is one row even when its account column wraps onto four lines, so
+         the stripe covers the whole row instead of just its first line. */
+      const rows=[];let rowAt=-1;
+      for(let i=labelIdx+1;i<page.length;i++){
+        const l=String(page[i]);
+        if(!l.trim()||/^(-+ )*(-*)$/.test(l)||/^TOTAL/.test(l)){rowAt=-1;continue;}
+        if(MONTH.test(l)){rows.push([i,i]);rowAt=rows.length-1;}
+        else if(rowAt>=0)rows[rowAt][1]=i;
+      }
+      rows.forEach(([a,b],k)=>{
+        if(k%2===0)return;
+        const h=(b-a)*L.leading+L.leading-1;
+        deco+=ZEBRA+' rg '+n2(tableLeft)+' '+n2(L.top-b*L.leading-3)+' '+n2(tableW)+' '+n2(h)+' re f\n';
+      });
+      page.forEach((l,i)=>{
+        if(!/^TOTAL/.test(String(l)))return;
+        deco+=BAND+' rg '+n2(tableLeft)+' '+n2(L.top-i*L.leading-3)+' '+n2(tableW)+' '+(L.leading-1)+' re f\n';
+      });
+      deco+=GITTER+' RG 0.6 w\n';
+      const gridTop=n2(labelY+6),gridBottom=n2(bottomY);
+      colX.forEach(x=>{deco+=n2(x-2)+' '+gridBottom+' m '+n2(x-2)+' '+gridTop+' l S\n';});
+      deco+=n2(tableRight+2)+' '+gridBottom+' m '+n2(tableRight+2)+' '+gridTop+' l S\n';
+      deco+=n2(tableLeft)+' '+gridBottom+' m '+n2(tableLeft)+' '+gridTop+' l S\n';
+    }
+    /* Footer furniture: one rule, the generated stamp on the left, the page
+       number on the right. Text, so it is searchable in the finished file. */
+    const footY=26;
+    deco+='0.800 0.827 0.863 rg '+L.x+' '+footY+' '+(L.width-2*L.x)+' 0.6 re f\n';
+    const foot=pdfFooter(pi+1,chunks.length,stamp);
     let content=deco+'BT\n';
     page.forEach((line,i)=>{
       const st=styleOf(line,i,head);
       if(!st)return;
-      const x=st.center?(L.width-pdfTextWidth(line,FM[st.f],st.s,st.ts))/2:L.x+(st.dx||0),y=L.top-i*L.leading;
-      content+=(st.ts?st.ts:'0')+' Tc\n'+st.c+' rg\n/'+st.f+' '+st.s+' Tf\n1 0 0 1 '+x+' '+y+' Tm\n('+pdfEscape(line)+') Tj\n';
+      /* A title line must never run off the paper: a long branch name or a big
+         deposit total shrinks to the margins instead of being clipped. */
+      const maxW=L.width-2*L.x;
+      let size=st.s,w=pdfTextWidth(line,FM[st.f],size,st.ts);
+      if(w>maxW){
+        /* Round down, then step down until the measured width really fits —
+           rounding up would leave the line a fraction over the margin. */
+        size=Math.max(6,Math.floor(size*maxW/w*10)/10);
+        while(size>6&&(w=pdfTextWidth(line,FM[st.f],size,st.ts))>maxW)size=Math.round((size-0.1)*10)/10;
+      }
+      const x=st.center?(L.width-w)/2:L.x+(st.dx||0),y=L.top-i*L.leading;
+      content+=(st.ts?st.ts:'0')+' Tc\n'+st.c+' rg\n/'+st.f+' '+size+' Tf\n1 0 0 1 '+x+' '+y+' Tm\n('+pdfEscape(line)+') Tj\n';
     });
+    const fw=pdfTextWidth(foot.right,'Helvetica',7,0);
+    content+='0 Tc\n'+GREY+' rg\n/F3 7 Tf\n1 0 0 1 '+L.x+' '+(footY-11)+' Tm\n('+pdfEscape(foot.left)+') Tj\n'
+      +'1 0 0 1 '+n2(L.width-L.x-fw)+' '+(footY-11)+' Tm\n('+pdfEscape(foot.right)+') Tj\n';
     content+='ET';
     let contentId=objects.length+1;
-    objects.push('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream');
+    objects.push('<< /Length '+pdfBytes(content).length+' >>\nstream\n'+content+'\nendstream');
     let pageId=objects.length+1;
-    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+L.width+' '+L.height+'] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /'+font+' >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /'+bold+' >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> >> >> /Contents '+contentId+' 0 R >>');
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+L.width+' '+L.height+'] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /'+font+' /Encoding /WinAnsiEncoding >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /'+bold+' /Encoding /WinAnsiEncoding >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >> >> >> /Contents '+contentId+' 0 R >>');
     pageIds.push(pageId+' 0 R');
   });
   objects[1]='<< /Type /Pages /Kids ['+pageIds.join(' ')+'] /Count '+pageIds.length+' >>';
-  let pdf='%PDF-1.4\n',offsets=[0];
-  objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n'});
-  let xref=pdf.length;
-  pdf+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n ').join('\n')+'\ntrailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
-  const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+  /* Written as bytes, with byte offsets: a mismatch between the xref table and
+     the real octets is the classic "the PDF will not open on my phone". */
+  const parts=[];let size=0;const offsets=[];
+  const emit=str=>{const b=pdfBytes(str);parts.push(b);size+=b.length;};
+  emit('%PDF-1.4\n');
+  objects.forEach((o,i)=>{offsets.push(size);emit((i+1)+' 0 obj\n'+o+'\nendobj\n');});
+  const xref=size;
+  emit('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n ').join('\n')+'\ntrailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+  const url=URL.createObjectURL(new Blob(parts,{type:'application/pdf'}));
   const a=document.createElement('a');
   a.href=url;a.download=filename;
   /* Appending before the click makes it a real save on picky mobile browsers. */
@@ -1041,9 +1184,14 @@ function savePdf(lines,filename,layout){
    one column per daily entry. A missing entry is a blank column — never 0,
    a dash, or "no entry". WhatsApp share does not use this table. */
 const STATEMENT_MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-function statementLayout(){return {font:'Courier',size:8,leading:11,width:842,height:595,x:16,top:568,linesPerPage:48}}
+function statementLayout(){return {font:'Courier',size:8,leading:11,width:842,height:595,x:16,top:568,linesPerPage:48,cols:statementColumns()}}
 function statementColumns(){
-  return [
+  /* Widths are in Courier cells. At 8pt a cell is 4.8pt, and the page is an
+     A4 landscape: 842pt wide with a 16pt margin each side, so 168 cells of
+     usable room. The eight columns are padded out to exactly 168 so the grid
+     ends on the right margin instead of leaving a strip of white space there;
+     the spare cells go to Accounts, the only column whose text wraps. */
+  const cols=[
     {key:'date',label:'Date',width:8,align:'left'},
     {key:'places',label:'Places',width:10,align:'right'},
     {key:'cash',label:'Cash',width:15,align:'right'},
@@ -1053,6 +1201,13 @@ function statementColumns(){
     {key:'agent',label:'Agent',width:15,align:'right'},
     {key:'accounts',label:'Accounts',width:70,align:'left'}
   ];
+  /* One space separates adjacent cells, so a row is (sum of widths + 7) cells:
+     168 cells × 4.8pt = 806.4pt, which lands on the right margin at 822.4pt. */
+  const pageWidth=842,margin=16,cell=8*0.6;
+  const room=Math.floor((pageWidth-2*margin)/cell)-(cols.length-1);
+  const used=cols.reduce((n,c)=>n+c.width,0);
+  if(room>used)cols[cols.length-1].width+=room-used;
+  return cols;
 }
 function monthDates(ref){
   const month=String(ref||'').slice(0,7);
@@ -1066,10 +1221,8 @@ function periodDates(type, ref){
   const day=String(ref||today()).slice(0,10);
   if(type==='daily') return [day];
   if(type==='weekly'){
-    const x=new Date(day+'T12:00'), start=new Date(x);
-    start.setDate(x.getDate()-x.getDay());
-    const out=[];
-    for(let i=0;i<5;i++){const d=new Date(start);d.setDate(start.getDate()+i);out.push(d.toISOString().slice(0,10))}
+    const w=weekRange(day),start=new Date(w.start+'T12:00'),out=[];
+    for(let i=0;i<w.days;i++){const d=new Date(start);d.setDate(start.getDate()+i);out.push(d.toISOString().slice(0,10))}
     return out;
   }
   return monthDates(day);
@@ -1103,24 +1256,27 @@ function statementRowLines(parts,cols){
   for(let r=0;r<h;r++)out.push(statementLine(wrapped.map(w=>w[r]||''),cols));
   return out;
 }
+/* Paginate without ever splitting a day's row across two pages, and repeat the
+   column heading on every continuation page: a two-page monthly statement that
+   prints its columns only on page 1 is unreadable on its own. */
 function packStatement(header,rowGroups,perPage){
-  const room=perPage-header.length;
-  if(room<1)return header.concat(rowGroups.flat());
-  const pages=[];let cur=[];
-  function flush(){pages.push(header.concat(cur));cur=[]}
+  const cont=header.slice(-2);              /* column labels + rule */
+  const pages=[];let cur=header.slice();
+  const flush=()=>{pages.push(cur);cur=cont.slice();};
   rowGroups.forEach(group=>{
     let rest=group.length?group.slice():[''];
     while(rest.length){
-      const space=room-cur.length;
+      const base=pages.length?cont.length:header.length;
+      const space=perPage-cur.length;
       if(space<=0){flush();continue}
       if(rest.length<=space){cur.push(...rest);rest=[];continue}
-      if(cur.length){flush();continue}
-      cur.push(...rest.slice(0,room));
-      rest=rest.slice(room);
+      if(cur.length>base){flush();continue}
+      cur.push(...rest.slice(0,space));
+      rest=rest.slice(space);
       flush();
     }
   });
-  if(cur.length||!pages.length)flush();
+  if(cur.length>(pages.length?cont.length:1)||!pages.length)flush();
   if(pages.length===1)return pages[0];
   return pages.flatMap(p=>{const page=p.slice();while(page.length<perPage)page.push('');return page});
 }
@@ -1177,10 +1333,26 @@ function statementLines(ref, type){
     [ac?ac+' a/c':'']
   ],cols));
   groups.push([rule]);
-  return packStatement(header,groups,statementLayout().linesPerPage);
+  const lineCount=header.length+groups.reduce((n,g)=>n+g.length,0);
+  _statementLayout=fitStatementLayout(lineCount);
+  return packStatement(header,groups,_statementLayout.linesPerPage);
+}
+/* A month that misses the page by a few lines used to spill onto a second page
+   that was almost empty. Tighten the leading instead — never below 9.6pt, so
+   8pt text still breathes — until the whole statement sits on one page. A
+   statement that is genuinely long still continues, repeating the column
+   labels at the top of each page. */
+function fitStatementLayout(n){
+  const L=statementLayout();
+  if(!n||n<=L.linesPerPage)return L;
+  const bottom=40,minLeading=9.6;
+  if(n>Math.floor((L.top-bottom)/minLeading)+1)return L;
+  const leading=Math.max(minLeading,Math.min(L.leading,Math.floor((L.top-bottom)/(n-1)*10)/10));
+  return Object.assign({},L,{leading:leading,linesPerPage:n});
 }
 function openReportPdf(type, ref, prefix, label){
-  previewPDF(statementLines(ref, type), pdfName(prefix, label), statementPreviewTitle(type), statementLayout());
+  const lines=statementLines(ref, type);
+  previewPDF(lines, pdfName(prefix, label), statementPreviewTitle(type), _statementLayout||statementLayout());
 }
 function pdfName(prefix,label){return prefix+'_'+label.replace(/[^a-z0-9]+/gi,'_')+'.pdf'}
 
@@ -1189,6 +1361,9 @@ function pdfName(prefix,label){return prefix+'_'+label.replace(/[^a-z0-9]+/gi,'_
    is what lands in the file. Every report is the same landscape statement.
    Everything here is offline. */
 let _pdfPending=null;
+/* The layout the last statement was fitted to, so its preview and its file
+   agree on line spacing (see fitStatementLayout). */
+let _statementLayout=null;
 function previewPDF(lines,filename,title,layout){
   const L=Object.assign({linesPerPage:42},layout||{});
   _pdfPending={lines,filename,layout:layout||null};
@@ -1196,7 +1371,23 @@ function previewPDF(lines,filename,title,layout){
   $('#pdfPreviewTitle').textContent=title||'Report Preview';
   $('#pdfPreviewMeta').textContent=filename+' \u00b7 '+pages.length+' page'+(pages.length>1?'s':'')+' \u00b7 '+lines.length+' lines';
   const wide=L.font==='Courier'?' statement':'';
-  $('#pdfPreviewBody').innerHTML=pages.map((p,i)=>`<div class="pdfpage${wide}"><div class="pdfpage-no">Page ${i+1} of ${pages.length}</div><pre>${esc(p.join('\n'))}</pre></div>`).join('');
+  /* The footer is part of the file, so the preview shows it too — a preview
+     that hides the page number would not be the page that gets saved. */
+  const stamp=pdfStamp();
+  _pdfPending.layout=_pdfPending.layout?Object.assign({},_pdfPending.layout,{stamp:stamp}):null;
+  /* The title block (bank, branch, statement kind, period, zone, totals) is a
+     separate pre so it can be centred exactly as the file prints it; the table
+     stays a left-aligned fixed-width block. Concatenating the two pres gives
+     back the same text, so the preview still carries exactly the file's lines. */
+  $('#pdfPreviewBody').innerHTML=pages.map((p,i)=>{
+    const foot=pdfFooter(i+1,pages.length,stamp);
+    const titleLines=(i===0&&/^FIRST SECURITY/.test(String(p[0]||'')))?6:0;
+    const head=p.slice(0,titleLines),body=p.slice(titleLines);
+    return `<div class="pdfpage${wide}"><div class="pdfpage-no">Page ${i+1} of ${pages.length}</div>`
+      +(titleLines?`<pre class="pdfpage-head">${esc(head.join('\n'))}</pre>`:'')
+      +`<pre class="pdfpage-table">${esc(body.join('\n'))}</pre>`
+      +`<div class="pdfpage-foot"><span>${esc(foot.left)}</span><span>${esc(foot.right)}</span></div></div>`;
+  }).join('');
   const m=$('#pdfModal');m.classList.add('show');
   const box=m.querySelector('.modal-scroll');if(box)box.scrollTop=0;
 }
@@ -1236,7 +1427,10 @@ function renderSettings(){
     <div class="settings-body"><div class="formgroup"><label for="sTemplate">Message Template</label><textarea id="sTemplate" rows="9">${esc(currentTemplate())}</textarea><span class="small">Available fields: {{date}}, {{team}}, {{zone}}, {{branches}}, {{branch}}, {{visits}}, {{deposit}}, {{depositLac}}, {{manager}}, {{managerDesignation}}</span><span class="small">Money goes out in <b>lakh</b>. Account figures — how many were opened and what they brought in — are not shared.</span></div></div>
   </details>
   <details class="settings-card security-card"><summary class="security-head"><span class="security-title"><span class="security-icon">🔒</span><span><h3>App security</h3><p>Protect access on this device</p></span></span><span class="security-state ${getPin()?'':'off'}">${getPin()?'PIN ACTIVE':'NOT SET'}</span><span class="settings-chev"></span></summary>
-    <div class="settings-body"><div class="security-copy">${getPin()?'Your app is protected with a 4-digit PIN. You can change it or lock the app now.':'Add a 4-digit PIN to prevent others from opening this app.'}</div><div class="settings-actions"><button class="primary" id="setPin">${getPin()?'Change PIN':'Set PIN'}</button>${getPin()?'<button class="secondary" id="lockNow">Lock Now</button><button class="outline" id="removePin">Remove PIN</button>':''}</div></div>
+    <div class="settings-body"><div class="security-copy">${getPin()?'Your app is protected with a 4-digit PIN. You can change it or lock the app now.':'Add a 4-digit PIN to prevent others from opening this app.'}</div>
+      <div class="settings-group">ডিলিট PIN</div>
+      <div class="settings-grid"><div class="formgroup"><label for="sDeletePin">ডিলিট করার PIN</label><input id="sDeletePin" inputmode="numeric" maxlength="8" value="${esc(deletePin())}"><span class="small">একটা দিন বা সব ডেটা ডিলিট করতে এই PIN দুইবার চাইতে হবে। ডিফল্ট 11235।</span></div></div>
+      <div class="settings-actions"><button class="primary" id="setPin">${getPin()?'Change PIN':'Set PIN'}</button>${getPin()?'<button class="secondary" id="lockNow">Lock Now</button><button class="outline" id="removePin">Remove PIN</button>':''}</div></div>
   </details>
   <details class="settings-card"><summary class="settings-head"><span class="sectiontitle" data-icon="💾">Backup &amp; recovery</span><span class="small settings-hsub">${esc(backupLine)}</span><span class="settings-chev"></span></summary>
     <div class="settings-body"><div class="settings-count"><span>Saved records</span><b>${records.length}</b></div><div class="settings-count"><span>Recently deleted</span><b>${tr}</b></div><div class="settings-count"><span>Last backup</span><b>${settings.lastBackup||'Never'}</b></div><div class="settings-actions" style="margin-top:12px"><button class="primary" id="backup">Backup JSON</button><label class="outline" style="text-align:center">Restore Backup<input id="restore" type="file" accept="application/json" hidden></label><button class="outline" id="trashBtn">Recently Deleted</button></div><button class="danger" id="clear" style="width:100%;margin-top:10px">Clear All Data</button></div>
@@ -1244,12 +1438,38 @@ function renderSettings(){
   <div class="settings-save"><button type="button" class="primary" id="saveSettings">Save Settings</button><span class="small">Saves the branch profile, the monthly target and the WhatsApp template.</span></div>`;
   $('#saveSettings').onclick=applySettings;
   function bind(id,fn){const el=$('#'+id);if(el)el.onclick=fn}
-  bind('setPin',()=>setPin());bind('removePin',()=>protectedAction(()=>{setPinValue('');toast('PIN disabled');renderSettings()}));bind('lockNow',lock);bind('backup',backup);const restoreInput=$('#restore');if(restoreInput)restoreInput.onchange=restore;bind('trashBtn',showTrash);bind('clear',()=>protectedAction(()=>{if(confirm('Permanently clear all active records?')){let cleared=records.map(r=>r.date);records=[];cleared.forEach(x=>queueRecordDelete(x));save();renderSettings();renderDashboard();toast('All data cleared')}}));
+  bind('setPin',()=>setPin());bind('removePin',()=>protectedAction(()=>{setPinValue('');toast('PIN disabled');renderSettings()}));bind('lockNow',lock);bind('backup',backup);const restoreInput=$('#restore');if(restoreInput)restoreInput.onchange=restore;bind('trashBtn',showTrash);bind('clear',()=>protectedAction(()=>{if(!confirm('Permanently clear all active records?'))return;if(!confirmWithDeletePin())return;
+  /* Each cleared day also leaves a tombstone in `trash`. Queueing the delete
+     alone used to be enough to clear this phone and NOT the cloud: the next
+     merge found no tombstone, so every row came straight back from the cloud
+     and the "cleared" report refilled itself. */
+  const now=new Date().toISOString(),cleared=records.slice();
+  cleared.forEach(r=>trash.push({...r,deleted:now}));
+  records=[];
+  cleared.forEach(r=>queueRecordDelete(r.date));
+  save();renderSettings();renderDashboard();toast('All data cleared')}));
 }
-function applySettings(){settings.branch=$('#sBranch').value.trim()||'Tantar Branch';settings.zone=$('#sZone').value.trim()||'Cumilla';settings.team=$('#sTeam').value.trim()||'Team-8';settings.totalBranch=num($('#sBranches').value)||21;settings.manager=$('#sManager').value.trim()||'Harun Or Rashid';settings.managerDesignation=$('#sManagerDesignation').value.trim()||'Manager';settings.target=num($('#sTarget').value);settings.autoLock=settings.autoLock||0;settings.template=$('#sTemplate').value.trim()||treasuryTemplate;settings.settingsUpdatedAt=new Date().toISOString();queueSettingsChange();save();renderDashboard();toast('Settings saved')}
+function applySettings(){settings.branch=$('#sBranch').value.trim()||'Tantar Branch';settings.zone=$('#sZone').value.trim()||'Cumilla';settings.team=$('#sTeam').value.trim()||'Team-8';settings.totalBranch=num($('#sBranches').value)||21;settings.manager=$('#sManager').value.trim()||'Harun Or Rashid';settings.managerDesignation=$('#sManagerDesignation').value.trim()||'Manager';settings.target=num($('#sTarget').value);settings.autoLock=settings.autoLock||0;settings.template=$('#sTemplate').value.trim()||treasuryTemplate;const dp=$('#sDeletePin')?$('#sDeletePin').value.replace(/[^0-9]/g,''):'';if(dp.length>=4)settings.deletePin=dp;settings.settingsUpdatedAt=new Date().toISOString();queueSettingsChange();save();renderDashboard();toast('Settings saved')}
 function backup(){let data={app:'Branch Marketing Report',created:new Date().toISOString(),records,trash,settings};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='BranchMarketingReport_Backup_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';a.click();settings.lastBackup=new Date().toLocaleDateString();save();toast('Backup downloaded')}
 function restore(e){let f=e.target.files[0];if(!f)return;let rd=new FileReader();rd.onload=()=>{try{let d=JSON.parse(rd.result);if(!Array.isArray(d.records))throw 0;let overlap=d.records.filter(x=>records.some(r=>r.date===x.date)).length;if(!confirm(`Backup has ${d.records.length} records (${overlap} duplicate dates). OK = Merge, Cancel = stop.`))return;d.records.forEach(x=>{let i=records.findIndex(r=>r.date===x.date);if(i<0){records.push(x);queueRecordChange(x.date,'CREATE',x)}});save();toast('Backup merged successfully');renderSettings();renderDashboard()}catch{toast('Invalid backup file')}};rd.readAsText(f)}
 function showTrash(){let text=trash.map(r=>`${r.date} · ৳ ${money(total(r))}`).join('\n')||'Trash is empty.';if(!trash.length)return alert(text);let d=prompt(text+'\n\nEnter a date (YYYY-MM-DD) to restore, or Cancel.');if(d){let i=trash.findIndex(r=>r.date===d);if(i<0)return toast('Date not found');let r=trash.splice(i,1)[0];delete r.deleted;records=records.filter(x=>x.date!==r.date);records.push(r);queueRecordChange(r.date,'UPDATE',r);save();toast('Record restored');renderSettings()}}
+/* ---------- deletion PIN (default 11235) ----------
+   A day, or the whole report, is not deleted on one tap. The first PIN entry
+   authorises the delete and the second confirms it, so a pocket tap, a child,
+   or a curious colleague cannot empty the branch's data. It is a property of
+   the device (like the app PIN) — never uploaded, never part of the cloud
+   document — and it can be changed in Settings → App security. */
+function deletePin(){return String(settings.deletePin||'11235')}
+function confirmWithDeletePin(){
+  let first=null,second=null;
+  try{first=prompt('ডিলিট করতে PIN দিন:');}catch(e){first=null}
+  if(first===null)return false;
+  if(String(first).trim()!==deletePin()){toast('ভুল PIN — কিছু ডিলিট হয়নি');return false}
+  try{second=prompt('নিশ্চিত করতে আবার PIN দিন:');}catch(e){second=null}
+  if(second===null)return false;
+  if(String(second).trim()!==deletePin()){toast('দ্বিতীয় PIN মেলেনি — কিছু ডিলিট হয়নি');return false}
+  return true;
+}
 function protectedAction(fn){if(!getPin())return fn();askPin(fn)}function setPin(){let a=prompt('Set a 4-digit PIN');if(!/^\d{4}$/.test(a||''))return toast('PIN must be exactly 4 digits');let b=prompt('Confirm PIN');if(a!==b)return toast('PIN did not match');setPinValue(a);toast('PIN enabled');renderSettings()}function askPin(ok){$('#pinModal').classList.add('show');$('#pinInput').value='';$('#pinConfirm').onclick=()=>{if($('#pinInput').value===getPin()){$('#pinModal').classList.remove('show');ok()}else toast('Incorrect PIN')}}function lock(){if(!getPin())return;locked=true;$('#pinTitle').textContent='App Locked';$('#pinModal').classList.add('show');$('#pinInput').value='';$('#pinConfirm').onclick=()=>{if($('#pinInput').value===getPin()){locked=false;$('#pinModal').classList.remove('show');resetLock()}else toast('Incorrect PIN')}}function resetLock(){clearTimeout(activity);if(getPin()&&num(settings.autoLock)>0)activity=setTimeout(lock,num(settings.autoLock)*60000)}document.addEventListener('click',resetLock);document.addEventListener('input',resetLock);
 
 
@@ -1568,7 +1788,9 @@ async function cloudSave(payload,version,force){
     version:Number(version)||0,
     force:force===true
   });
-  const r=await fetch(CLOUD_API,{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:body});
+  const headers={'content-type':'application/json',accept:'application/json'};
+  const tok=writeToken();if(tok)headers['x-fsib-token']=tok;
+  const r=await fetch(CLOUD_API,{method:'POST',headers:headers,body:body});
   noteRequest();
   const j=await r.json().catch(()=>({}));
   const d=(j&&typeof j==='object'&&j.state&&typeof j.state==='object')?j.state:j;
@@ -2533,6 +2755,9 @@ function wireModalUX(){
   });
   syncModalLock();
 }
+/* ?token=… is read once at boot and remembered, so a phone that was opened once
+   with the write token can keep uploading after the query string is gone. */
+try{writeToken();}catch(e){}
 theme();renderDashboard();resetLock();
 wireSyncUI();
 wireModalUX();

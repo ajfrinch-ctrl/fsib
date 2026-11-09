@@ -9,7 +9,9 @@ import {
   normalizeRecords,
   normalizeSettings,
   normalizeState,
-  RETIRED_SYNC_SETTING_KEYS
+  RETIRED_SYNC_SETTING_KEYS,
+  WRITE_TOKEN_ENV,
+  WRITE_TOKEN_HEADER
 } from "../src/lib/store.ts";
 
 function memoryAdapter(initial = null) {
@@ -264,5 +266,66 @@ test("FSIB_ALLOWED_ORIGINS restricts the API to the hosts you name", async () =>
   } finally {
     if (previous === undefined) delete process.env[ALLOWED_ORIGINS_ENV];
     else process.env[ALLOWED_ORIGINS_ENV] = previous;
+  }
+});
+
+/* ------------------------------------------------------------------
+   Writes can be locked; reads stay public. This is the difference between
+   "anyone who finds the URL can read the branch's figures" — which the share
+   link needs — and "anyone who finds the URL can wipe them with one DELETE".
+------------------------------------------------------------------ */
+
+test("FSIB_WRITE_TOKEN locks writes and leaves reads public", async () => {
+  const { adapter, peek } = memoryAdapter(null);
+  const sync = createSyncHandler(adapter);
+  const previous = process.env[WRITE_TOKEN_ENV];
+  process.env[WRITE_TOKEN_ENV] = "s3cret-token";
+  const url = "https://fsib.netlify.app/api/sync";
+  const body = JSON.stringify({ settings: {}, records: [], trash: [], version: 0 });
+  const write = (headers = {}, method = "POST") =>
+    sync(new Request(url, { method, headers: { "content-type": "application/json", ...headers }, body: method === "DELETE" ? undefined : body }));
+  try {
+    assert.equal((await sync(new Request(url))).status, 200, "a read is still open — the share view depends on it");
+
+    const noToken = await write();
+    assert.equal(noToken.status, 401);
+    assert.equal((await noToken.json()).error, "write-token-required");
+
+    const wrong = await write({ [WRITE_TOKEN_HEADER]: "not-the-token" });
+    assert.equal(wrong.status, 401);
+    assert.equal(peek(), null, "a rejected write must not touch the blob");
+
+    const right = await write({ [WRITE_TOKEN_HEADER]: "s3cret-token" });
+    assert.equal(right.status, 201);
+    assert.equal(peek().version, 1);
+
+    const del = await write({}, "DELETE");
+    assert.equal(del.status, 401, "a wipe needs the token too");
+    assert.equal(peek().version, 1, "the cloud was not cleared");
+
+    const preflight = await sync(new Request(url, { method: "OPTIONS", headers: { origin: "https://ajfrinch-ctrl.github.io" } }));
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get("access-control-allow-headers"), /x-fsib-token/,
+      "a browser cannot send the token cross-origin unless the preflight allows it");
+  } finally {
+    if (previous === undefined) delete process.env[WRITE_TOKEN_ENV];
+    else process.env[WRITE_TOKEN_ENV] = previous;
+  }
+});
+
+test("with no FSIB_WRITE_TOKEN nothing changes on the wire", async () => {
+  const previous = process.env[WRITE_TOKEN_ENV];
+  delete process.env[WRITE_TOKEN_ENV];
+  try {
+    const { adapter } = memoryAdapter(null);
+    const sync = createSyncHandler(adapter);
+    const res = await sync(new Request("https://fsib.netlify.app/api/sync", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ settings: {}, records: [], trash: [], version: 0 })
+    }));
+    assert.equal(res.status, 201, "the default stays open, exactly as before");
+  } finally {
+    if (previous !== undefined) process.env[WRITE_TOKEN_ENV] = previous;
   }
 });

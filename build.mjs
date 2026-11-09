@@ -11,6 +11,8 @@ const SKIP = new Set([
   ".gitignore",
   ".smoke",
   ".tmp",
+  "AUDIT.md",
+  "fsib-fix.zip",
   "build.mjs",
   "dev-server.mjs",
   "netlify",
