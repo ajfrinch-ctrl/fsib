@@ -818,7 +818,7 @@ function currentForm(){let f=$('#form');return {date:$('#date').value,places:pla
    How many accounts were opened and what those accounts brought in stay inside
    the app — they are not part of the note, so a line an older, hand-edited
    template still carries about accounts comes out before the fields are filled. */
-const ACCOUNT_MESSAGE_LINE=/\{\{\s*(accounts|accountsCount|accountDeposit|accountsTotal)\s*\}\}|^\s*[*_\s-]*(total|number of|new)?\s*accounts?\b|\baccount\s+(deposit|total)\b|\ba\/c\s+(deposit|total)\b/i;
+const ACCOUNT_MESSAGE_LINE=/\{\{\s*(accounts|accountsCount|accountDeposit|accountsTotal)\s*\}\}|^\s*[*_\s-]*(total|number of|new)?\s*accounts?\b|^\s*account opening summary\b|^\s*(savings|current|mtdr|dps\s*\/\s*other)\s*[:：]|\baccount\s+(deposit|total)\b|\ba\/c\s+(deposit|total)\b/i;
 /* The template is a shared setting: it lands from the cloud, from the local
    store, from a device that has not opened the app since the last build — and
    from any of those it can still be the wording an older build wrote. So the
@@ -846,6 +846,28 @@ function message(r){
   const values={date:dateText(r.date),team:settings.team,zone:settings.zone,branches:settings.totalBranch,branch:settings.branch,visits:visits(r),deposit:lac(total(r)),depositLac:lac(total(r)),manager:settings.manager||'Harun Or Rashid',managerDesignation:settings.managerDesignation||'Manager'};
   let text=dropOfficerLines(dropAccountLines(currentTemplate()));
   Object.entries(values).forEach(([key,value])=>text=text.split('{{'+key+'}}').join(String(value)));
+
+  // Account-opening counts are included in WhatsApp; initial-deposit amounts stay private.
+  const accountCounts=accountsByType([r]);
+  const accountTotal=Object.values(accountCounts).reduce((sum,item)=>sum+item.count,0);
+  const accountSummary=[
+    'Account Opening Summary',
+    '',
+    'Savings: '+String(accountCounts.Savings.count).padStart(2,'0'),
+    'Current: '+String(accountCounts.Current.count).padStart(2,'0'),
+    'MTDR: '+String(accountCounts.MTDR.count).padStart(2,'0'),
+    'DPS / Other: '+String(accountCounts.DPS.count).padStart(2,'0'),
+    'Total Accounts Opened: '+String(accountTotal).padStart(2,'0')
+  ].join('\n');
+
+  // Put the new section before the signature, preserving the rest of custom templates.
+  const signature=text.match(/(^|\n)Regd\./i);
+  if(signature){
+    const at=signature.index+signature[1].length;
+    text=text.slice(0,at)+accountSummary+'\n\n'+text.slice(at);
+  }else{
+    text=text.replace(/\s*$/,'')+'\n\n'+accountSummary;
+  }
   // Keeps older, manually customized templates in sync too.
   return text.split('Tantar Branch').join(settings.branch);
 }
@@ -1425,7 +1447,7 @@ function renderSettings(){
     </div>
   </details>
   <details class="settings-card"><summary class="settings-head"><span class="sectiontitle" data-icon="💬">WhatsApp template</span><span class="small settings-hsub">${esc(tplFirst)}</span><span class="settings-chev"></span></summary>
-    <div class="settings-body"><div class="formgroup"><label for="sTemplate">Message Template</label><textarea id="sTemplate" rows="9">${esc(currentTemplate())}</textarea><span class="small">Available fields: {{date}}, {{team}}, {{zone}}, {{branches}}, {{branch}}, {{visits}}, {{deposit}}, {{depositLac}}, {{manager}}, {{managerDesignation}}</span><span class="small">Money goes out in <b>lakh</b>. Account figures — how many were opened and what they brought in — are not shared.</span></div></div>
+    <div class="settings-body"><div class="formgroup"><label for="sTemplate">Message Template</label><textarea id="sTemplate" rows="9">${esc(currentTemplate())}</textarea><span class="small">Available fields: {{date}}, {{team}}, {{zone}}, {{branches}}, {{branch}}, {{visits}}, {{deposit}}, {{depositLac}}, {{manager}}, {{managerDesignation}}</span><span class="small">Money goes out in <b>lakh</b>. WhatsApp includes account counts by type only; initial-deposit amounts are never shared.</span></div></div>
   </details>
   <details class="settings-card security-card"><summary class="security-head"><span class="security-title"><span class="security-icon">🔒</span><span><h3>App security</h3><p>Protect access on this device</p></span></span><span class="security-state ${getPin()?'':'off'}">${getPin()?'PIN ACTIVE':'NOT SET'}</span><span class="settings-chev"></span></summary>
     <div class="settings-body"><div class="security-copy">${getPin()?'Your app is protected with a 4-digit PIN. You can change it or lock the app now.':'Add a 4-digit PIN to prevent others from opening this app.'}</div>
