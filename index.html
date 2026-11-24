@@ -605,7 +605,7 @@ const K='bmr_v1_', $=s=>document.querySelector(s), $$=s=>[...document.querySelec
    the branch hand-edited is left alone. */
 const treasuryTemplate='Attn : Head of Treasury.\n\nDaily Report Date : {{date}}\n\n{{team}} ({{zone}} Zone)\n\nTotal Branch: {{branches}}\nReported Branch: {{branch}}\n\nTotal Places Visited: {{visits}}\n\nTotal Deposit: {{depositLac}}\n\nRegd.\n\n{{manager}}\n{{managerDesignation}}\n{{branch}}';
 const LEGACY_TREASURY_TEMPLATE='Attn : Head of Treasury.\n\nDaily Report Date : {{date}}\n\n{{team}} ({{zone}} Zone)\n\nTotal Branch: {{branches}}\nReported Branch: {{branch}}\n\nTotal Places Visited: {{visits}}\n\nTotal Accounts: {{accounts}}\n\nTotal Deposit: Tk {{deposit}} ({{depositLac}})\n\nRegd.\n\n{{manager}}\n{{managerDesignation}}\n{{branch}}';
-const DEFAULT_SETTINGS={branch:'Tantar Branch',zone:'Cumilla',team:'Team-8',totalBranch:21,target:0,theme:'system',weeklyStart:0,weeklyEnd:4,manager:'Harun Or Rashid',managerDesignation:'Manager',template:treasuryTemplate,autoLock:0,lastBackup:'',deletePin:'11235'};
+const DEFAULT_SETTINGS={branch:'Tantar Branch',zone:'Cumilla',team:'Team-8',teamMembers:15,totalBranch:21,target:0,theme:'system',weeklyStart:0,weeklyEnd:4,manager:'Harun Or Rashid',managerDesignation:'Manager',template:treasuryTemplate,autoLock:0,lastBackup:'',deletePin:'11235'};
 /* Merge over the defaults: a stored or cloud settings object written by an
    older build can be missing keys, and a missing weeklyStart used to take the
    History screen down with an invalid date. */
@@ -842,34 +842,46 @@ function dropOfficerLines(text){
   return String(text).split('\n').filter(l=>!OFFICER_MESSAGE_LINE.test(l)).join('\n').replace(/\n{3,}/g,'\n\n');
 }
 function message(r){
-  // replaceAll is important: {{branch}} appears both in the report heading and beneath the manager signature.
-  const values={date:dateText(r.date),team:settings.team,zone:settings.zone,branches:settings.totalBranch,branch:settings.branch,visits:visits(r),deposit:lac(total(r)),depositLac:lac(total(r)),manager:settings.manager||'Harun Or Rashid',managerDesignation:settings.managerDesignation||'Manager'};
-  let text=dropOfficerLines(dropAccountLines(currentTemplate()));
-  Object.entries(values).forEach(([key,value])=>text=text.split('{{'+key+'}}').join(String(value)));
-
-  // Account-opening counts are included in WhatsApp; initial-deposit amounts stay private.
   const accountCounts=accountsByType([r]);
-  const accountTotal=Object.values(accountCounts).reduce((sum,item)=>sum+item.count,0);
-  const accountSummary=[
-    'Account Opening Summary',
+  const casa=accountCounts.Savings.count+accountCounts.Current.count;
+  const mtd=accountCounts.MTDR.count;
+  const scheme=accountCounts.DPS.count;
+  const accountTotal=casa+mtd+scheme;
+  const dt=new Date(r.date+'T12:00');
+  const reportDate=String(dt.getDate()).padStart(2,'0')+'.'+String(dt.getMonth()+1).padStart(2,'0')+'.'+dt.getFullYear();
+  const branch=settings.branch||'Tantar Branch';
+  return [
+    '*DAILY DEPOSIT MOBILIZATION & MARKETING REPORT*',
     '',
-    'Savings: '+String(accountCounts.Savings.count).padStart(2,'0'),
-    'Current: '+String(accountCounts.Current.count).padStart(2,'0'),
-    'MTDR: '+String(accountCounts.MTDR.count).padStart(2,'0'),
-    'DPS / Other: '+String(accountCounts.DPS.count).padStart(2,'0'),
-    'Total Accounts Opened: '+String(accountTotal).padStart(2,'0')
+    'Attn: Head of Treasury',
+    '',
+    'Report Date: '+reportDate,
+    'Team: '+(settings.team||'Team-8')+' ('+(settings.zone||'Cumilla')+' Zone)',
+    'Reported Branch: '+branch,
+    '',
+    '*1. Team Information*',
+    'Total Team Members: '+String(num(settings.teamMembers)||15),
+    '------------------------------',
+    '',
+    '*2. Marketing Activities*',
+    'Total Places Visited: '+String(visits(r)),
+    '------------------------------',
+    '',
+    '*3. New Account Opening*',
+    'CASA: '+String(casa).padStart(2,'0'),
+    'MTD: '+String(mtd).padStart(2,'0'),
+    'Scheme: '+String(scheme).padStart(2,'0'),
+    'Total Accounts Opened: '+String(accountTotal).padStart(2,'0'),
+    '------------------------------',
+    '',
+    '*4. Deposit Mobilization*',
+    'Total Deposit Mobilized (BDT): '+money(total(r)),
+    '------------------------------',
+    '',
+    'Manager:',
+    'Regd. '+(settings.manager||'Harun Or Rashid'),
+    (settings.managerDesignation||'Manager')+', '+branch
   ].join('\n');
-
-  // Put the new section before the signature, preserving the rest of custom templates.
-  const signature=text.match(/(^|\n)Regd\./i);
-  if(signature){
-    const at=signature.index+signature[1].length;
-    text=text.slice(0,at)+accountSummary+'\n\n'+text.slice(at);
-  }else{
-    text=text.replace(/\s*$/,'')+'\n\n'+accountSummary;
-  }
-  // Keeps older, manually customized templates in sync too.
-  return text.split('Tantar Branch').join(settings.branch);
 }
 function hasEntryData(r){return num(r.places)>0||total(r)>0||(r.accounts||[]).length>0}
 const WHATSAPP_RECIPIENT='8801992044229';
@@ -1432,6 +1444,7 @@ function renderSettings(){
         <div class="formgroup wide"><label for="sBranch">Branch Name</label><input id="sBranch" value="${esc(settings.branch)}"></div>
         <div class="formgroup"><label for="sZone">Zone</label><input id="sZone" value="${esc(settings.zone)}"></div>
         <div class="formgroup"><label for="sTeam">Team</label><input id="sTeam" value="${esc(settings.team)}"></div>
+        <div class="formgroup"><label for="sTeamMembers">Total Team Members</label><input id="sTeamMembers" inputmode="numeric" value="${num(settings.teamMembers)||15}"></div>
         <div class="formgroup"><label for="sBranches">Total Branch</label><input id="sBranches" inputmode="numeric" value="${settings.totalBranch}"></div>
       </div>
       <div class="settings-group">Manager</div>
@@ -1472,7 +1485,7 @@ function renderSettings(){
   cleared.forEach(r=>queueRecordDelete(r.date));
   save();renderSettings();renderDashboard();toast('All data cleared')}));
 }
-function applySettings(){settings.branch=$('#sBranch').value.trim()||'Tantar Branch';settings.zone=$('#sZone').value.trim()||'Cumilla';settings.team=$('#sTeam').value.trim()||'Team-8';settings.totalBranch=num($('#sBranches').value)||21;settings.manager=$('#sManager').value.trim()||'Harun Or Rashid';settings.managerDesignation=$('#sManagerDesignation').value.trim()||'Manager';settings.target=num($('#sTarget').value);settings.autoLock=settings.autoLock||0;settings.template=$('#sTemplate').value.trim()||treasuryTemplate;const dp=$('#sDeletePin')?$('#sDeletePin').value.replace(/[^0-9]/g,''):'';if(dp.length>=4)settings.deletePin=dp;settings.settingsUpdatedAt=new Date().toISOString();queueSettingsChange();save();renderDashboard();toast('Settings saved')}
+function applySettings(){settings.branch=$('#sBranch').value.trim()||'Tantar Branch';settings.zone=$('#sZone').value.trim()||'Cumilla';settings.team=$('#sTeam').value.trim()||'Team-8';settings.teamMembers=num($('#sTeamMembers').value);settings.totalBranch=num($('#sBranches').value)||21;settings.manager=$('#sManager').value.trim()||'Harun Or Rashid';settings.managerDesignation=$('#sManagerDesignation').value.trim()||'Manager';settings.target=num($('#sTarget').value);settings.autoLock=settings.autoLock||0;settings.template=$('#sTemplate').value.trim()||treasuryTemplate;const dp=$('#sDeletePin')?$('#sDeletePin').value.replace(/[^0-9]/g,''):'';if(dp.length>=4)settings.deletePin=dp;settings.settingsUpdatedAt=new Date().toISOString();queueSettingsChange();save();renderDashboard();toast('Settings saved')}
 function backup(){let data={app:'Branch Marketing Report',created:new Date().toISOString(),records,trash,settings};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='BranchMarketingReport_Backup_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';a.click();settings.lastBackup=new Date().toLocaleDateString();save();toast('Backup downloaded')}
 function restore(e){let f=e.target.files[0];if(!f)return;let rd=new FileReader();rd.onload=()=>{try{let d=JSON.parse(rd.result);if(!Array.isArray(d.records))throw 0;let overlap=d.records.filter(x=>records.some(r=>r.date===x.date)).length;if(!confirm(`Backup has ${d.records.length} records (${overlap} duplicate dates). OK = Merge, Cancel = stop.`))return;d.records.forEach(x=>{let i=records.findIndex(r=>r.date===x.date);if(i<0){records.push(x);queueRecordChange(x.date,'CREATE',x)}});save();toast('Backup merged successfully');renderSettings();renderDashboard()}catch{toast('Invalid backup file')}};rd.readAsText(f)}
 function showTrash(){let text=trash.map(r=>`${r.date} · ৳ ${money(total(r))}`).join('\n')||'Trash is empty.';if(!trash.length)return alert(text);let d=prompt(text+'\n\nEnter a date (YYYY-MM-DD) to restore, or Cancel.');if(d){let i=trash.findIndex(r=>r.date===d);if(i<0)return toast('Date not found');let r=trash.splice(i,1)[0];delete r.deleted;records=records.filter(x=>x.date!==r.date);records.push(r);queueRecordChange(r.date,'UPDATE',r);save();toast('Record restored');renderSettings()}}
@@ -1538,7 +1551,7 @@ function genDeviceId(){
 }
 
 /* ---------- shared (synced) vs device-local settings ---------- */
-const SHARED_SETTING_KEYS=['branch','zone','team','totalBranch','manager','managerDesignation','target','weeklyStart','weeklyEnd','template'];
+const SHARED_SETTING_KEYS=['branch','zone','team','teamMembers','totalBranch','manager','managerDesignation','target','weeklyStart','weeklyEnd','template'];
 function pickSharedObj(s){const o={};SHARED_SETTING_KEYS.forEach(k=>{o[k]=(s||{})[k];});return o;}
 function sharedSettings(s){return pickSharedObj(s||settings);}
 /* Canonical form of the cloud document, used only for change detection.
