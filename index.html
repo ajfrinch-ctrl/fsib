@@ -436,7 +436,7 @@ input[type=date],input[type=month]{min-height:46px}
     padding:13px 20px;text-align:left;font-size:14px;min-height:48px}
   .nav button b{font-size:14px}
   .nav button.active{box-shadow:inset 3px 0 0 var(--blue)}
-  .app{margin-left:240px;max-width:1100px}
+  .app{margin-left:240px;max-width:none;width:calc(100% - 240px);box-sizing:border-box}
   .modal{align-items:center;padding:20px}
   .modalbox{width:min(420px,100%);max-width:min(420px,100%);border-radius:var(--radius);padding:20px;max-height:88vh;box-shadow:0 18px 50px #0004}
   .modal-scroll{max-height:88vh}
@@ -899,7 +899,7 @@ function setStep(n,done){const s=$$('#entrySteps .estep')[n-1];if(!s)return;s.cl
 function calcEntry(){if(!$('#form'))return;let r=currentForm();$('#depTotal').textContent='৳ '+money(total(r));$('#depLac').textContent='('+lac(total(r))+')';$('#saveTotal').textContent='৳ '+money(total(r));$('#acCount').textContent=accountsCount(r);$('#acTotal').textContent='৳ '+money(accountsTotal(r));const dt=$('#entryDateTitle');if(dt)dt.textContent=($('#date').value&&$('#date').value!==today())?dateText($('#date').value):'Today\u2019s report';setStep(1,true);setStep(2,total(r)>0);setStep(3,r.accounts.length>0)}
 function bindEntry(){let f=$('#form');$$('#entrySteps .estep').forEach(b=>b.onclick=()=>{const s=document.getElementById(b.dataset.sec);if(s)s.scrollIntoView({behavior:'smooth',block:'start'})});f.addEventListener('input',e=>{if(e.target.classList.contains('amount')){let p=e.target.selectionStart;e.target.value=e.target.value.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[^0-9.]/g,'');e.target.setSelectionRange(p,p)}if(e.target.classList.contains('acount')){let p=e.target.selectionStart;e.target.value=e.target.value.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/[^0-9]/g,'');e.target.setSelectionRange(p,p)}saveDraft();$('#draftStatus').textContent='Draft saved · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});calcEntry()});f.addEventListener('focusout',e=>{if(e.target.classList&&e.target.classList.contains('amount')){const n=num(e.target.value);if(n>0)e.target.value=money(n)}});f.onclick=e=>{if(e.target.id==='addAccount'){$('#accounts').insertAdjacentHTML('beforeend',accountRow());const n=$('#accounts').lastElementChild;if(n)n.querySelector('.acat').focus();calcEntry()}if(e.target.classList.contains('remove')){const row=e.target.closest('.account');if(row){if($$('.account').length>1)row.remove();else $('#accounts').innerHTML=accountRow()}}calcEntry()};f.onsubmit=e=>{e.preventDefault();saveRecord()}}
 function saveRecord(){let r=currentForm();if(!r.date)return toast('তারিখ নির্বাচন করুন');if(r.accounts.some(a=>num(a.amount)<0)||total(r)<0)return toast('Negative amount অনুমোদিত নয়');let index=records.findIndex(x=>x.date===r.date);if(index>=0&&!confirm('Data already exists for this date. Update existing data?'))return;r.created=index>=0?records[index].created:new Date().toISOString();records[index>=0?index:records.length]=r;queueRecordChange(r.date,(index>=0?'UPDATE':'CREATE'),r);save();localStorage.removeItem(K+'draft');toast(index>=0?'Daily data updated successfully':'Daily data saved successfully');renderDashboard();calcEntry();openShareModal(r);window.open(whatsappLink(message(r)),'_blank')}
-function weekLabel(d){const w=weekRange(d);return dateText(w.start)+' – '+dateText(w.end)}function renderHistory(){let q='';function draw(){let filtered=[...records].filter(r=>JSON.stringify(r).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date));let groups={};filtered.forEach(r=>(groups[weekLabel(r.date)]??=[]).push(r));$('#history').innerHTML=`<div class="sectionhead"><div><h2>Old Data & History</h2></div><span class="pill">${records.length} saved</span></div><input id="search" type="search" inputmode="search" autocomplete="off" aria-label="Search saved records" placeholder="Search date, account, location, amount..." value="${esc(q)}"><div id="historyList">${Object.entries(groups).map(([w,rs])=>`<div class="sectionhead"><h2>${w}</h2><span class="small">৳ ${money(rs.reduce((a,r)=>a+total(r),0))} · ${rs.reduce((a,r)=>a+visits(r),0)} visits</span></div>${rs.map(r=>`<article class="card record"><div class="recordtop"><span>${dateText(r.date)}</span><span class="pill">৳ ${money(total(r))}</span></div><p class="small">${visits(r)} places · ${accountsCount(r)} accounts</p><div class="actions"><button class="outline edit" data-date="${r.date}">Edit</button><button class="secondary history-share" data-date="${r.date}">WhatsApp Share</button><button class="danger del" data-date="${r.date}">Delete</button></div></article>`).join('')}`).join('')||'<div class="empty">No matching saved data.</div>'}</div>`;$('#search').oninput=e=>{q=e.target.value;draw()};$$('.edit').forEach(b=>b.onclick=()=>{nav('entry');renderEntry(records.find(r=>r.date===b.dataset.date))});$$('.history-share').forEach(b=>b.onclick=()=>openShareModal(records.find(r=>r.date===b.dataset.date)));$$('.del').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.date))}draw()}
+function weekLabel(d){const w=weekRange(d);return dateText(w.start)+' – '+dateText(w.end)}function renderHistory(){let q='';function draw(){const now=today(),cutoffDate=new Date(now+'T12:00:00');cutoffDate.setDate(cutoffDate.getDate()-6);const cutoff=[cutoffDate.getFullYear(),String(cutoffDate.getMonth()+1).padStart(2,'0'),String(cutoffDate.getDate()).padStart(2,'0')].join('-');let filtered=[...records].filter(r=>r&&r.date>=cutoff&&r.date<=now&&JSON.stringify(r).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date));let groups={};filtered.forEach(r=>(groups[weekLabel(r.date)]??=[]).push(r));$('#history').innerHTML=`<div class="sectionhead"><div><h2>Old Data & History</h2></div><span class="pill">${filtered.length} shown · last 7 days</span></div><input id="search" type="search" inputmode="search" autocomplete="off" aria-label="Search saved records" placeholder="Search date, account, location, amount..." value="${esc(q)}"><div id="historyList">${Object.entries(groups).map(([w,rs])=>`<div class="sectionhead"><h2>${w}</h2><span class="small">৳ ${money(rs.reduce((a,r)=>a+total(r),0))} · ${rs.reduce((a,r)=>a+visits(r),0)} visits</span></div>${rs.map(r=>`<article class="card record"><div class="recordtop"><span>${dateText(r.date)}</span><span class="pill">৳ ${money(total(r))}</span></div><p class="small">${visits(r)} places · ${accountsCount(r)} accounts</p><div class="actions"><button class="outline edit" data-date="${r.date}">Edit</button><button class="secondary history-share" data-date="${r.date}">WhatsApp Share</button><button class="danger del" data-date="${r.date}">Delete</button></div></article>`).join('')}`).join('')||'<div class="empty">No matching saved data.</div>'}</div>`;$('#search').oninput=e=>{q=e.target.value;draw()};$$('.edit').forEach(b=>b.onclick=()=>{nav('entry');renderEntry(records.find(r=>r.date===b.dataset.date))});$$('.history-share').forEach(b=>b.onclick=()=>openShareModal(records.find(r=>r.date===b.dataset.date)));$$('.del').forEach(b=>b.onclick=()=>deleteRecord(b.dataset.date))}draw()}
 function deleteRecord(d){if(!confirm('Delete this daily record? It can be restored from Trash.'))return;if(!confirmWithDeletePin())return;let i=records.findIndex(r=>r.date===d),r=records.splice(i,1)[0];if(!r)return;trash.push({...r,deleted:new Date().toISOString()});queueRecordDelete(d);save();toast('Deleted. Available in Trash.');renderHistory();renderDashboard()}
 /* ---------- one definition of the branch week ----------
    weeklyStart..weeklyEnd (Sunday-Thursday by default) is a setting, and the
@@ -1207,13 +1207,25 @@ function savePdf(lines,filename,layout){
   objects.forEach((o,i)=>{offsets.push(size);emit((i+1)+' 0 obj\n'+o+'\nendobj\n');});
   const xref=size;
   emit('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n ').join('\n')+'\ntrailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
-  const url=URL.createObjectURL(new Blob(parts,{type:'application/pdf'}));
+  const blob=new Blob(parts,{type:'application/pdf'});
+  if(!blob.size)throw new Error('The generated PDF is empty.');
+  const url=URL.createObjectURL(blob);
   const a=document.createElement('a');
-  a.href=url;a.download=filename;
-  /* Appending before the click makes it a real save on picky mobile browsers. */
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(e){}},20000);
-  toast('PDF downloaded');
+  a.href=url;a.download=String(filename||'FSIB_Report.pdf');a.rel='noopener';
+  a.style.position='fixed';a.style.left='-9999px';a.style.top='0';
+  /* Keep the link attached through the native download hand-off. Some mobile
+     browsers ignore a detached anchor or revoke its Blob URL too early. */
+  document.body.appendChild(a);
+  try{
+    if(navigator.msSaveOrOpenBlob)navigator.msSaveOrOpenBlob(blob,a.download);
+    else a.click();
+  }catch(error){
+    try{window.open(url,'_blank','noopener')}catch(fallbackError){}
+    throw error;
+  }finally{
+    setTimeout(()=>{try{a.remove();URL.revokeObjectURL(url)}catch(e){}},60000);
+  }
+  toast('PDF download started');
 }
 /* Every report PDF is this statement: one row per date in the period,
    one column per daily entry. A missing entry is a blank column — never 0,
@@ -1318,8 +1330,8 @@ function packStatement(header,rowGroups,perPage){
 function statementLines(ref, type){
   type=statementKind(type);
   const cols=statementColumns();
-  const dates=periodDates(type, ref);
-  const title=periodTitle(type, dates[0]||ref||today());
+  const dates=periodDates(type, ref).filter(date=>records.some(r=>r&&r.date===date));
+  const title=periodTitle(type, ref||today());
   const rule=cols.map(c=>'-'.repeat(c.width)).join(' ');
   const wanted={};dates.forEach(d=>{wanted[d]=true});
   const by={};
