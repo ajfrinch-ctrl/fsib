@@ -373,6 +373,29 @@ input[type=date],input[type=month]{min-height:46px}
   #reports .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 
+
+.pdfpage.pdf-new{background:#fff;color:#1a293d;border:1px solid #cbd5e1;border-radius:8px;padding:14px;box-shadow:0 3px 14px #0b244012;aspect-ratio:842/595;min-height:390px;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.pdf-new .pr-page-no{font-size:8px;font-weight:800;letter-spacing:1px;color:#64748b;text-align:right}
+.pdf-new .pr-head{background:#0e376f;color:#fff;padding:12px 14px;border-top:4px solid #135dd1}
+.pdf-new .pr-head div{display:flex;flex-direction:column;gap:3px}
+.pdf-new .pr-head b{font-size:12px;letter-spacing:.25px}
+.pdf-new .pr-head strong{font-size:10px;color:#dbeafe}
+.pdf-new .pr-head span{font-size:9px;font-weight:800;color:#fff;margin-top:5px}
+.pdf-new .pr-head small{font-size:7px;color:#dbeafe}
+.pdf-new .pr-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pdf-new .pr-cards>div{background:#edf3fb;border:1px solid #d7e2f1;padding:7px;min-width:0}
+.pdf-new .pr-cards small{display:block;font-size:6px;font-weight:800;color:#64748b;letter-spacing:.35px}
+.pdf-new .pr-cards b{display:block;font-size:9px;color:#0e376f;margin-top:3px;overflow-wrap:anywhere}
+.pdf-new .pr-cont{background:#0e376f;color:#fff;padding:12px;display:flex;justify-content:space-between;gap:8px;font-size:9px}
+.pdf-new .pr-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7px;line-height:1.35;font-variant-numeric:tabular-nums}
+.pdf-new .pr-table th{background:#e4edf8;color:#16477f;font-size:6.5px;text-transform:uppercase;text-align:left;padding:6px 4px;border:1px solid #cbd5e1}
+.pdf-new .pr-table td{padding:5px 4px;border:1px solid #d9e1eb;vertical-align:top;overflow-wrap:anywhere}
+.pdf-new .pr-table td.num,.pdf-new .pr-table th.num{text-align:right}
+.pdf-new .pr-table tr.alt{background:#f6f9fd}
+.pdf-new .pr-table .pr-total{background:#e4edf8;font-weight:800;color:#16477f}
+.pdf-new footer{display:flex;justify-content:space-between;gap:8px;border-top:1px solid #cbd5e1;padding-top:6px;margin-top:auto;color:#64748b;font-size:6.5px}
+@media(max-width:560px){.pdf-new .pr-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.pdfpage.pdf-new{aspect-ratio:auto;min-height:0}.pdf-new .pr-table{font-size:6px}}
+
 .pdfpreview{margin:4px 0 12px}
 .pdfpage{border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--card);padding:10px;margin-bottom:10px;box-shadow:var(--shadow)}
 .pdfpage-no{font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
@@ -1158,7 +1181,7 @@ function savePdf(lines,filename,layout){
     c+=text(LEFT,H-75,report.kind,10,true,WHITE);
     c+=text(LEFT,H-91,report.period,8.5,false,'0.820 0.875 0.965');
     const meta=report.meta;
-    if(meta)c+=text(490,H-32,meta.slice(0,58),7.2,false,'0.900 0.925 0.970');
+    if(meta)c+=text(490,H-32,meta,7.2,false,'0.900 0.925 0.970');
     if(pi===0){
       const cards=[
         ['TOTAL DEPOSIT','Tk '+report.summary.deposit],
@@ -1434,30 +1457,26 @@ let _pdfPending=null;
    agree on line spacing (see fitStatementLayout). */
 let _statementLayout=null;
 function previewPDF(lines,filename,title,layout){
-  const L=Object.assign({linesPerPage:42},layout||{});
   _pdfPending={lines,filename,layout:layout||null};
-  const pages=[];for(let i=0;i<lines.length;i+=L.linesPerPage)pages.push(lines.slice(i,i+L.linesPerPage));
+  const report=parseStatementForPdf(lines),stamp=pdfStamp();
+  _pdfPending.layout=_pdfPending.layout?Object.assign({},_pdfPending.layout,{stamp}):null;
+  const chunks=[];let at=0;
+  while(at<report.rows.length||!chunks.length){const take=chunks.length===0?12:17;chunks.push(report.rows.slice(at,at+take));at+=take;if(at>=report.rows.length)break}
   $('#pdfPreviewTitle').textContent=title||'Report Preview';
-  $('#pdfPreviewMeta').textContent=filename+' \u00b7 '+pages.length+' page'+(pages.length>1?'s':'')+' \u00b7 '+lines.length+' lines';
-  const wide=L.font==='Courier'?' statement':'';
-  const lineHeight=L.font==='Courier'&&Number(L.size)>0?(Number(L.leading||11)/Number(L.size)).toFixed(3):'1.55';
-  /* The footer is part of the file, so the preview shows it too — a preview
-     that hides the page number would not be the page that gets saved. */
-  const stamp=pdfStamp();
-  _pdfPending.layout=_pdfPending.layout?Object.assign({},_pdfPending.layout,{stamp:stamp}):null;
-  /* The title block (bank, branch, statement kind, period, zone, totals) is a
-     separate pre so it can be centred exactly as the file prints it; the table
-     stays a left-aligned fixed-width block. Concatenating the two pres gives
-     back the same text, so the preview still carries exactly the file's lines. */
-  $('#pdfPreviewBody').innerHTML=pages.map((p,i)=>{
-    const foot=pdfFooter(i+1,pages.length,stamp);
-    const titleLines=(i===0&&/^FIRST SECURITY/.test(String(p[0]||'')))?6:0;
-    const head=p.slice(0,titleLines),body=p.slice(titleLines);
-    return `<div class="pdfpage${wide}"><div class="pdfpage-no">Page ${i+1} of ${pages.length}</div>`
-      +(titleLines?`<pre class="pdfpage-head" style="line-height:${lineHeight}">${esc(head.join('\n'))}</pre>`:'')
-      +`<pre class="pdfpage-table" style="line-height:${lineHeight}">${esc(body.join('\n'))}</pre>`
-      +`<div class="pdfpage-foot"><span>${esc(foot.left)}</span><span>${esc(foot.right)}</span></div></div>`;
+  $('#pdfPreviewMeta').textContent=filename+' · '+chunks.length+' page'+(chunks.length>1?'s':'')+' · '+report.rows.length+' dates';
+  const cards=[['TOTAL DEPOSIT','Tk '+report.summary.deposit],['PLACES VISITED',report.summary.places],
+    ['ACCOUNTS OPENED',report.summary.accounts],['ACCOUNT DEPOSIT','Tk '+report.summary.accountDeposit]];
+  const pages=chunks.map((rows,i)=>{
+    const head=i===0?'<div class="pr-head"><div><b>'+esc(report.bank)+'</b><strong>'+esc(report.branch)+'</strong><span>'+esc(report.kind)+' · '+esc(report.period)+'</span><small>'+esc(report.meta)+'</small></div></div>'+
+      '<div class="pr-cards">'+cards.map(c=>'<div><small>'+esc(c[0])+'</small><b>'+esc(c[1])+'</b></div>').join('')+'</div>':
+      '<div class="pr-cont"><b>'+esc(report.bank)+' · '+esc(report.branch)+'</b><span>'+esc(report.kind)+' — CONTINUED · '+esc(report.period)+'</span></div>';
+    const body=rows.map((r,j)=>'<tr class="'+(j%2?'alt':'')+'">'+r.slice(0,7).map((v,k)=>'<td class="'+(k?'num':'')+'">'+esc(v)+'</td>').join('')+'<td>'+(r[7]||[]).map(v=>'<div>'+esc(v)+'</div>').join('')+'</td></tr>').join('');
+    const total=i===chunks.length-1&&report.total.length?'<tr class="pr-total">'+report.total.map((v,k)=>'<td class="'+(k>0&&k<7?'num':'')+'">'+esc(v)+'</td>').join('')+'</tr>':'';
+    const foot='<footer><span>Generated '+esc(stamp)+' · '+esc(report.branch.toUpperCase())+'</span><b>Page '+(i+1)+' of '+chunks.length+'</b></footer>';
+    return '<section class="pdfpage pdf-new"><div class="pr-page-no">PAGE '+(i+1)+' OF '+chunks.length+'</div>'+head+
+      '<table class="pr-table"><thead><tr>'+report.labels.map((v,k)=>'<th class="'+(k>0&&k<7?'num':'')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+body+total+'</tbody></table>'+foot+'</section>';
   }).join('');
+  $('#pdfPreviewBody').innerHTML=pages;
   const m=$('#pdfModal');m.classList.add('show');
   const box=m.querySelector('.modal-scroll');if(box)box.scrollTop=0;
 }
