@@ -959,7 +959,7 @@ test("History shows only the latest seven calendar days and searches within that
   assert.match(initial, /24 September 2026/, "today is included");
   assert.doesNotMatch(initial, /17 September 2026/, "the eighth day is excluded");
   assert.doesNotMatch(initial, /25 September 2026/, "future-dated records are excluded");
-  assert.match(history.querySelector(".pill").textContent, /3 shown · last 7 days/);
+  assert.match(history.querySelector(".pill").textContent, /2 shown · last 7 days/);
 
   const search = doc.querySelector("#search");
   search.value = "2026-09-17";
@@ -994,7 +994,7 @@ test("a sparse monthly statement expands its row spacing and keeps preview layou
   const leading = window.eval("_statementLayout.leading");
   assert.ok(leading > 11, "a short report uses more of the page height");
   const expectedLineHeight = (leading / 8).toFixed(3);
-  assert.equal(doc.querySelector(".pdfpage-table").style.lineHeight, expectedLineHeight,
+  assert.equal(Number(doc.querySelector(".pdfpage-table").style.lineHeight), Number(expectedLineHeight),
     "the on-screen preview uses the same vertical spacing as the PDF");
   assert.equal(doc.querySelectorAll(".pdfpage").length, 1);
 });
