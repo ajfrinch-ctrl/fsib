@@ -92,6 +92,7 @@ function bootOffline({ records = [], now = null, settings = null } = {}) {
         constructor(parts, opts) {
           this.parts = parts;
           this.type = (opts && opts.type) || "";
+          this.size = parts.reduce((total, part) => total + (typeof part === "string" ? part.length : (part?.byteLength || part?.length || 0)), 0);
           blobs.push(this);
         }
       };
@@ -180,13 +181,11 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
 
   const cols = window.statementColumns();
   const lines = window.statementLines("2026-09-01");
-  for (let d = 1; d <= 30; d++) {
-    const label = String(d).padStart(2, "0") + " Sep";
-    assert.ok(lines.some((l) => l.startsWith(label)), "missing date " + label);
-  }
-  const empty = lines.find((l) => l.startsWith("01 Sep"));
-  assert.equal(empty.trim(), "01 Sep", "a day with no entry keeps every column blank");
-  assert.equal(statementCells(empty, cols).slice(1).every((c) => c.trim() === ""), true);
+  const dateRows = lines.filter((l) => /^\\d\\d [A-Z][a-z]{2} /.test(l));
+  assert.deepEqual(dateRows.map((l) => l.slice(0, 6).trim()), ["21 Sep", "23 Sep"],
+    "only dates with saved records appear in the monthly statement");
+  assert.equal(lines.some((l) => l.startsWith("01 Sep")), false,
+    "a date without a saved record is omitted instead of printed as an empty row");
 
   const row21 = lines.find((l) => l.startsWith("21 Sep"));
   const cells21 = statementCells(row21, cols);
@@ -210,12 +209,12 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
   assert.equal(totalCells[3].trim(), "");
   assert.equal(totalCells[7].trim(), "2 a/c", "the TOTAL row adds the accounts opened, the way it adds the money");
 
-  const feb2024 = window.statementLines("2024-02-01");
-  assert.equal(feb2024.find((l) => l.startsWith("29 Feb")).trim(), "29 Feb");
-  assert.equal(feb2024.some((l) => l.startsWith("30 Feb")), false);
-  const feb2026 = window.statementLines("2026-02-01");
-  assert.equal(feb2026.find((l) => l.startsWith("28 Feb")).trim(), "28 Feb");
-  assert.equal(feb2026.some((l) => l.startsWith("29 Feb")), false);
+  const feb2024 = window.monthDates("2024-02-01");
+  assert.equal(feb2024.length, 29);
+  assert.equal(feb2024[28], "2024-02-29");
+  const feb2026 = window.monthDates("2026-02-01");
+  assert.equal(feb2026.length, 28);
+  assert.equal(feb2026[27], "2026-02-28");
 
   const inPdf = statementText(pdf);
   const inPreview = previewText.split("\n").filter((s) => s.trim())
@@ -251,7 +250,8 @@ test("a partial day leaves the missing statement columns empty", async () => {
   assert.equal(cells[5].trim(), "");
   assert.equal(cells[6].trim(), "");
   assert.equal(cells[7].trim(), "", "an account row with no number and no amount stays blank");
-  assert.equal(lines.find((l) => l.startsWith("03 Sep")).trim(), "03 Sep");
+  assert.equal(lines.some((l) => l.startsWith("03 Sep")), false,
+    "a date without a saved record is omitted from the statement");
 });
 
 test("the account report exports offline too", async () => {
@@ -351,9 +351,10 @@ test("daily and weekly reports use the same statement table", async () => {
   const weekly = window.statementLines("2026-09-21", "weekly");
   assert.match(weekly.join("\n"), /WEEKLY STATEMENT/);
   const weekDays = dateRows(weekly);
-  assert.equal(weekDays.map((l) => l.slice(0, 6).trim()).join(","), "20 Sep,21 Sep,22 Sep,23 Sep,24 Sep");
-  assert.equal(weekDays.find((l) => l.startsWith("20 Sep")).trim(), "20 Sep");
-  assert.equal(statementCells(weekDays.find((l) => l.startsWith("22 Sep")), cols).slice(1).every((c) => c.trim() === ""), true);
+  assert.equal(weekDays.map((l) => l.slice(0, 6).trim()).join(","), "21 Sep,24 Sep",
+    "the weekly statement includes only recorded dates");
+  assert.equal(weekDays.some((l) => l.startsWith("20 Sep")), false);
+  assert.equal(weekDays.some((l) => l.startsWith("22 Sep")), false);
   assert.equal(statementCells(weekDays.find((l) => l.startsWith("24 Sep")), cols)[2].trim(), "24,05,000");
   assert.equal(weekly.some((l) => l.startsWith("01 Sep")), false);
 });
@@ -938,4 +939,62 @@ test("a full month is fitted onto one page instead of spilling onto an almost em
   assert.ok(ys.length > 0, "the page carries report lines above the footer");
   const lastY = Math.min(...ys);
   assert.ok(lastY >= 38, `the last report line sits at ${lastY}pt, clear of the footer`);
+});
+
+
+test("History shows only the latest seven calendar days and searches within that range", async () => {
+  const records = [
+    day("2026-09-17", "1000"),
+    day("2026-09-18", "2000"),
+    day("2026-09-24", "3000"),
+    day("2026-09-25", "4000")
+  ];
+  const { window } = bootOffline({ records, now: FIXTURE_DAY });
+  await new Promise((r) => setTimeout(r, 250));
+  window.renderHistory();
+  const doc = window.document;
+  const history = doc.querySelector("#history");
+  const initial = history.textContent;
+  assert.match(initial, /18 September 2026/, "the first day in the seven-day window is included");
+  assert.match(initial, /24 September 2026/, "today is included");
+  assert.doesNotMatch(initial, /17 September 2026/, "the eighth day is excluded");
+  assert.doesNotMatch(initial, /25 September 2026/, "future-dated records are excluded");
+  assert.match(history.querySelector(".pill").textContent, /3 shown · last 7 days/);
+
+  const search = doc.querySelector("#search");
+  search.value = "2026-09-17";
+  search.oninput({ target: search });
+  assert.match(history.textContent, /No matching saved data/,
+    "search cannot reveal records outside the seven-day window");
+
+  search.value = "2026-09-18";
+  search.oninput({ target: search });
+  assert.match(history.textContent, /18 September 2026/,
+    "search can still find a record inside the window");
+  assert.doesNotMatch(history.textContent, /24 September 2026/);
+});
+
+test("a sparse monthly statement expands its row spacing and keeps preview layout in sync", async () => {
+  const records = [
+    day("2026-09-01", "100000"),
+    day("2026-09-03", "200000"),
+    day("2026-09-06", "300000"),
+    day("2026-09-08", "400000"),
+    day("2026-09-10", "500000"),
+    day("2026-09-12", "600000"),
+    day("2026-09-15", "700000"),
+    day("2026-09-21", "800000")
+  ];
+  const { window } = bootOffline({ records });
+  await new Promise((r) => setTimeout(r, 250));
+  window.renderReports("monthly", "2026-09-01");
+  const doc = window.document;
+  doc.querySelector("#downloadPDF").click();
+
+  const leading = window.eval("_statementLayout.leading");
+  assert.ok(leading > 11, "a short report uses more of the page height");
+  const expectedLineHeight = (leading / 8).toFixed(3);
+  assert.equal(doc.querySelector(".pdfpage-table").style.lineHeight, expectedLineHeight,
+    "the on-screen preview uses the same vertical spacing as the PDF");
+  assert.equal(doc.querySelectorAll(".pdfpage").length, 1);
 });
