@@ -1135,12 +1135,15 @@ function savePdf(lines,filename,layout){
     const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
     return Math.max(22,accountLines.length*9+10);
   }
+  const baseRowsHeight=report.rows.reduce((sum,row)=>sum+rowHeight(row),0);
+  const sparseExtra=report.rows.length>=4&&report.rows.length<=12
+    ?Math.max(0,Math.min(14,(firstTop-bottom-headH-25-baseRowsHeight)/report.rows.length)):0;
   function packRows(){
     let current=[],used=0,available=firstTop-bottom;
     report.rows.forEach(row=>{
-      const h=rowHeight(row);
+      const h=rowHeight(row)+(pages.length===0?sparseExtra:0);
       if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom}
-      current.push(row);used+=h;
+      current.push(row);used+=rowHeight(row)+(pages.length===0?sparseExtra:0);
     });
     if(current.length||!pages.length)pages.push(current);
   }
@@ -1187,7 +1190,7 @@ function savePdf(lines,filename,layout){
     y-=headH;
     rows.forEach((row,ri)=>{
       const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
-      const h=Math.max(22,accountLines.length*9+10);
+      const h=Math.max(22,accountLines.length*9+10)+(pi===0?sparseExtra:0);
       if(ri%2===1)c+=rect(LEFT,y-h,tableW,h,ALT);
       const values=row.slice(0,7);
       values.forEach((v,i)=>{
@@ -1208,14 +1211,8 @@ function savePdf(lines,filename,layout){
       });
       c+=rule(LEFT,y-h,LEFT+tableW,y-h,ACCENT,.9);y-=h;
     }
-    /* Sparse reports breathe vertically; the table never sits in only the top third. */
-    if(pi===0&&rows.length>0&&rows.length<=12){
-      const spare=Math.max(0,y-bottom),extra=Math.min(11,spare/rows.length);
-      if(extra>1){
-        /* The original table remains compact and legible; a light closing rule anchors it. */
-        c+=rule(LEFT,y-2,LEFT+tableW,y-2,LINE,.6);
-      }
-    }
+    /* Sparse reports use the available page height instead of leaving a large blank block. */
+    if(pi===0&&rows.length>=4&&rows.length<=12)c+=rule(LEFT,y-2,LEFT+tableW,y-2,LINE,.6);
     c+=rule(LEFT,35,W-RIGHT,35,LINE,.6);
     c+=text(LEFT,22,'Generated '+stamp+'   •   '+report.branch.toUpperCase(),6.8,false,MUTED);
     const pageLabel='Page '+(pi+1)+' of '+totalPages;
