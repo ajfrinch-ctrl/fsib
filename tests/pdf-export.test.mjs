@@ -998,3 +998,19 @@ test("a sparse monthly statement expands its row spacing and keeps preview layou
     "the on-screen preview uses the same vertical spacing as the PDF");
   assert.equal(doc.querySelectorAll(".pdfpage").length, 1);
 });
+
+
+test("deleting a stale History date never removes a different saved record", async () => {
+  const { window } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+  await new Promise((r) => setTimeout(r, 250));
+  window.confirm = () => true;
+  const answers = ["11235", "11235"];
+  window.prompt = () => answers.shift() ?? null;
+
+  window.deleteRecord("2026-09-20");
+
+  assert.equal(window.eval("records.length"), 1, "a missing date must not splice the last record");
+  assert.equal(window.eval("trash.length"), 0, "nothing should be moved to Trash");
+  assert.equal(answers.length, 2, "a stale date should be rejected before asking for the deletion PIN");
+  assert.match(window.document.querySelector("#toast").textContent, /Record not found/);
+});
