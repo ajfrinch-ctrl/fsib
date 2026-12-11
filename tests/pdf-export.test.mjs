@@ -277,7 +277,7 @@ test("the account report exports offline too", async () => {
   const accountPdf = pdfText(blobs[0]);
   assert.match(accountPdf, /MONTHLY STATEMENT/);
   assert.match(accountPdf, /MediaBox \[0 0 842 595\]/);
-  assert.match(accountPdf, /BaseFont \/Courier/);
+  assert.match(accountPdf, /BaseFont \/Helvetica/);
   assert.doesNotMatch(accountPdf, /NEW ACCOUNT REPORT/);
   assert.doesNotMatch(accountPdf, /School/, "agent visits no longer appear in the statement");
   assert.doesNotMatch(accountPdf, /Tantar High/);
