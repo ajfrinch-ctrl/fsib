@@ -181,7 +181,7 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
 
   const cols = window.statementColumns();
   const lines = window.statementLines("2026-09-01");
-  const dateRows = lines.filter((l) => /^\\d\\d [A-Z][a-z]{2} /.test(l));
+  const dateRows = lines.filter((l) => /^\d\d [A-Z][a-z]{2} /.test(l));
   assert.deepEqual(dateRows.map((l) => l.slice(0, 6).trim()), ["21 Sep", "23 Sep"],
     "only dates with saved records appear in the monthly statement");
   assert.equal(lines.some((l) => l.startsWith("01 Sep")), false,
