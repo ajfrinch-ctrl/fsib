@@ -1139,7 +1139,10 @@ function savePdf(lines,filename,layout){
   const esc=pdfEscape;
   const text=(x,y,value,size=8,bold=false,color=INK)=>{
     const v=String(value==null?'':value);if(!v)return '';
-    return color+' rg\n/'+(bold?'F2':'F1')+' '+size+' Tf\n1 0 0 1 '+n2(x)+' '+n2(y)+' Tm\n('+esc(v)+') Tj\n';
+    const font=bold?'Helvetica-Bold':'Helvetica',maxW=W-RIGHT-x;
+    let actual=size;
+    while(actual>5.5&&pdfTextWidth(v,font,actual,0)>maxW)actual=Math.round((actual-.1)*10)/10;
+    return color+' rg\n/'+(bold?'F2':'F1')+' '+actual+' Tf\n1 0 0 1 '+n2(x)+' '+n2(y)+' Tm\n('+esc(v)+') Tj\n';
   };
   const rect=(x,y,w,h,color)=>color+' rg\n'+n2(x)+' '+n2(y)+' '+n2(w)+' '+n2(h)+' re f\n';
   const rule=(x1,y1,x2,y2,color=LINE,width=.55)=>color+' RG\n'+width+' w\n'+n2(x1)+' '+n2(y1)+' m '+n2(x2)+' '+n2(y2)+' l S\n';
