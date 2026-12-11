@@ -1202,6 +1202,7 @@ function savePdf(lines,filename,layout){
       c+=text(LEFT,H-139,'CONTINUED — '+report.kind+'  |  '+report.period,8,true,BLUE);
     }
     let y=pi===0?firstTop:otherTop;
+    const tableTop=y;
     /* A compact, full-width table with explicit column boundaries. */
     c+=rect(LEFT,y-headH,tableW,headH,PALE);
     c+=rule(LEFT,y,LEFT+tableW,y,ACCENT,.9);
@@ -1236,6 +1237,11 @@ function savePdf(lines,filename,layout){
         c+=text(tx,y-16,v,size,true,BLUE);
       });
       c+=rule(LEFT,y-h,LEFT+tableW,y-h,ACCENT,.9);y-=h;
+    }
+    /* Draw vertical cell borders after all row fills and text. */
+    for(let vi=0;vi<=widths.length;vi++){
+      const vx=vi===widths.length?LEFT+tableW:xPos[vi];
+      c+=rule(vx,y,vx,tableTop,LINE,.45);
     }
     /* Sparse reports use the available page height instead of leaving a large blank block. */
     if(pi===0&&rows.length>=4&&rows.length<=12)c+=rule(LEFT,y-2,LEFT+tableW,y-2,LINE,.6);
@@ -1469,6 +1475,7 @@ function previewPDF(lines,filename,title,layout){
   $('#pdfPreviewMeta').textContent=filename+' · '+chunks.length+' page'+(chunks.length>1?'s':'')+' · '+report.rows.length+' dates';
   const cards=[['TOTAL DEPOSIT','Tk '+report.summary.deposit],['PLACES VISITED',report.summary.places],
     ['ACCOUNTS OPENED',report.summary.accounts],['ACCOUNT DEPOSIT','Tk '+report.summary.accountDeposit]];
+  const previewWidths=[48,48,92,92,76,76,84,270],previewTotal=previewWidths.reduce((a,b)=>a+b,0);
   const pages=chunks.map((rows,i)=>{
     const head=i===0?'<div class="pr-head"><div><b>'+esc(report.bank)+'</b><strong>'+esc(report.branch)+'</strong><span>'+esc(report.kind)+' · '+esc(report.period)+'</span><small>'+esc(report.meta)+'</small></div></div>'+
       '<div class="pr-cards">'+cards.map(c=>'<div><small>'+esc(c[0])+'</small><b>'+esc(c[1])+'</b></div>').join('')+'</div>':
@@ -1477,7 +1484,7 @@ function previewPDF(lines,filename,title,layout){
     const total=i===chunks.length-1&&report.total.length?'<tr class="pr-total">'+report.total.map((v,k)=>'<td class="'+(k>0&&k<7?'num':'')+'">'+esc(v)+'</td>').join('')+'</tr>':'';
     const foot='<footer><span>Generated '+esc(stamp)+' · '+esc(report.branch.toUpperCase())+'</span><b>Page '+(i+1)+' of '+chunks.length+'</b></footer>';
     return '<section class="pdfpage pdf-new"><div class="pr-page-no">PAGE '+(i+1)+' OF '+chunks.length+'</div>'+head+
-      '<table class="pr-table"><thead><tr>'+report.labels.map((v,k)=>'<th class="'+(k>0&&k<7?'num':'')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+body+total+'</tbody></table>'+foot+'</section>';
+      '<table class="pr-table"><colgroup>'+previewWidths.map(w=>'<col style="width:'+((w/previewTotal)*100).toFixed(3)+'%">').join('')+'</colgroup><thead><tr>'+report.labels.map((v,k)=>'<th class="'+(k>0&&k<7?'num':'')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+body+total+'</tbody></table>'+foot+'</section>';
   }).join('');
   $('#pdfPreviewBody').innerHTML=pages;
   const m=$('#pdfModal');m.classList.add('show');
