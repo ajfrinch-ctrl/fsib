@@ -1188,8 +1188,8 @@ function savePdf(lines,filename,layout){
     if(pi===0){
       const cards=[
         ['TOTAL DEPOSIT','Tk '+report.summary.deposit],
-        ['PLACES VISITED',report.summary.places],
-        ['ACCOUNTS OPENED',report.summary.accounts],
+        ['PLACES',report.summary.places],
+        ['ACCOUNTS',report.summary.accounts],
         ['ACCOUNT DEPOSIT','Tk '+report.summary.accountDeposit]
       ];
       const gap=10,cardW=(tableW-gap*3)/4,cy=H-168,ch=43;
