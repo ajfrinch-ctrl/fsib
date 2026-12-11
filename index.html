@@ -1391,11 +1391,19 @@ function statementLines(ref, type){
    labels at the top of each page. */
 function fitStatementLayout(n){
   const L=statementLayout();
-  if(!n||n<=L.linesPerPage)return L;
-  const bottom=40,minLeading=9.6;
-  if(n>Math.floor((L.top-bottom)/minLeading)+1)return L;
-  const leading=Math.max(minLeading,Math.min(L.leading,Math.floor((L.top-bottom)/(n-1)*10)/10));
-  return Object.assign({},L,{leading:leading,linesPerPage:n});
+  if(!n)return L;
+  const bottom=40,minLeading=9.6,maxLeading=18;
+  const ideal=Math.floor((L.top-bottom)/Math.max(1,n-1)*10)/10;
+  /* Short reports used to occupy only the top third of the landscape page.
+     Give their rows more breathing room, while keeping the same column widths
+     and never crossing the footer. Long reports still tighten only as far as
+     the minimum leading before they continue onto another page. */
+  if(n<=L.linesPerPage){
+    const leading=Math.max(L.leading,Math.min(maxLeading,ideal));
+    return Object.assign({},L,{leading});
+  }
+  if(ideal<minLeading)return L;
+  return Object.assign({},L,{leading:Math.min(L.leading,ideal),linesPerPage:n});
 }
 function openReportPdf(type, ref, prefix, label){
   const lines=statementLines(ref, type);
@@ -1418,6 +1426,7 @@ function previewPDF(lines,filename,title,layout){
   $('#pdfPreviewTitle').textContent=title||'Report Preview';
   $('#pdfPreviewMeta').textContent=filename+' \u00b7 '+pages.length+' page'+(pages.length>1?'s':'')+' \u00b7 '+lines.length+' lines';
   const wide=L.font==='Courier'?' statement':'';
+  const lineHeight=L.font==='Courier'&&Number(L.size)>0?(Number(L.leading||11)/Number(L.size)).toFixed(3):'1.55';
   /* The footer is part of the file, so the preview shows it too — a preview
      that hides the page number would not be the page that gets saved. */
   const stamp=pdfStamp();
@@ -1431,8 +1440,8 @@ function previewPDF(lines,filename,title,layout){
     const titleLines=(i===0&&/^FIRST SECURITY/.test(String(p[0]||'')))?6:0;
     const head=p.slice(0,titleLines),body=p.slice(titleLines);
     return `<div class="pdfpage${wide}"><div class="pdfpage-no">Page ${i+1} of ${pages.length}</div>`
-      +(titleLines?`<pre class="pdfpage-head">${esc(head.join('\n'))}</pre>`:'')
-      +`<pre class="pdfpage-table">${esc(body.join('\n'))}</pre>`
+      +(titleLines?`<pre class="pdfpage-head" style="line-height:${lineHeight}">${esc(head.join('\n'))}</pre>`:'')
+      +`<pre class="pdfpage-table" style="line-height:${lineHeight}">${esc(body.join('\n'))}</pre>`
       +`<div class="pdfpage-foot"><span>${esc(foot.left)}</span><span>${esc(foot.right)}</span></div></div>`;
   }).join('');
   const m=$('#pdfModal');m.classList.add('show');
