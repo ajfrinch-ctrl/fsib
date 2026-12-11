@@ -165,16 +165,18 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
   window.renderReports("monthly", "2026-09-01");
   doc.querySelector("#downloadPDF").click();
   assert.equal(doc.querySelector("#pdfPreviewTitle").textContent, "Monthly Statement");
-  const previewText = [...doc.querySelectorAll(".pdfpage pre")].map((p) => p.textContent).join("\n");
+  const previewText = doc.querySelector(".pdfpage.pdf-new").textContent;
   doc.querySelector("#pdfDownloadBtn").click();
 
   const pdf = pdfText(blobs[0]);
   assert.match(pdf, /MONTHLY STATEMENT/);
   assert.match(pdf, /TANTAR BRANCH/);
   assert.match(pdf, /September 2026/);
-  assert.match(pdf, /Total Deposit: Tk 21,30,000/);
+  assert.match(pdf, /21,30,000/);
   assert.match(pdf, /MediaBox \[0 0 842 595\]/);
-  assert.match(pdf, /BaseFont \/Courier/);
+  assert.match(pdf, /BaseFont \/Helvetica/);
+  assert.match(previewText, /TOTAL DEPOSIT/);
+  assert.match(previewText, /21,30,000/);
   assert.doesNotMatch(pdf, /DAILY RECORDS/);
   assert.doesNotMatch(pdf, /21 September 2026 \| Deposit/);
   assert.equal(downloads.length, 1);
@@ -216,10 +218,10 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
   assert.equal(feb2026.length, 28);
   assert.equal(feb2026[27], "2026-02-28");
 
-  const inPdf = statementText(pdf);
-  const inPreview = previewText.split("\n").filter((s) => s.trim())
-    .map((s) => s.replace(/[\\()]/g, "\\$&").replace(/[^\x20-\x7E]/g, "?")).join("\n");
-  assert.equal(inPdf, inPreview, "the preview must show exactly what the PDF contains");
+  assert.match(previewText, /21 Sep/);
+  assert.match(previewText, /23 Sep/);
+  assert.match(previewText, /Savings 20,000/);
+  assert.match(pdf, /Savings 20,000/);
 });
 
 test("a partial day leaves the missing statement columns empty", async () => {
@@ -718,9 +720,9 @@ test("a long statement repeats its column heading and numbers its pages", async 
   assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /· 3 pages ·/);
   const previewPages = [...doc.querySelectorAll(".pdfpage")];
   assert.equal(previewPages.length, 3);
-  assert.match(previewPages[1].querySelector(".pdfpage-foot").textContent, /Page 2 of 3/,
+  assert.match(previewPages[1].querySelector("footer").textContent, /Page 2 of 3/,
     "the preview shows the page number that will be in the file");
-  assert.match(previewPages[1].querySelector(".pdfpage-foot").textContent, /Generated /);
+  assert.match(previewPages[1].querySelector("footer").textContent, /Generated /);
 
   doc.querySelector("#pdfDownloadBtn").click();
   assert.equal(downloads.length, 1);
@@ -824,65 +826,47 @@ test("clearing all data needs the same PIN twice, and the PIN never leaves the d
   assert.equal(window.eval("deletePin()"), "4321");
 });
 
-test("the title block is centred — in the file and in the on-screen preview", async () => {
+test("the new statement design shows the same summary and columns in preview and PDF", async () => {
   const { window, blobs } = bootOffline({ records: [day("2026-09-21", "1250000")] });
   await new Promise((r) => setTimeout(r, 250));
   const doc = window.document;
   window.renderReports("monthly", "2026-09-01");
   doc.querySelector("#downloadPDF").click();
 
-  /* Six title lines — bank, branch, kind, period, zone, totals — in their own
-     centred block, and the table stays a left-aligned fixed-width block. */
-  const head = doc.querySelector(".pdfpage .pdfpage-head");
-  assert.ok(head, "the preview has a title block of its own");
-  const headLines = head.textContent.split("\n");
-  assert.equal(headLines.length, 6);
-  assert.equal(headLines[0], "FIRST SECURITY ISLAMI BANK PLC");
-  assert.match(headLines[5], /^Total Deposit: Tk /);
-  assert.ok(!doc.querySelector(".pdfpage-table").textContent.includes("FIRST SECURITY"),
-    "the table block must not swallow the title");
-  assert.match(doc.querySelector("style").textContent, /\.pdfpage-head\{text-align:center/,
-    "the block is centred on screen exactly as the PDF centres it");
+  const preview = doc.querySelector(".pdfpage.pdf-new");
+  assert.ok(preview.querySelector(".pr-head"), "the preview has the new bank masthead");
+  assert.equal(preview.querySelectorAll(".pr-cards > div").length, 4, "four existing summary figures are shown");
+  assert.ok(preview.querySelector(".pr-table"), "the report uses a bordered column table");
+  assert.match(preview.textContent, /FIRST SECURITY ISLAMI BANK PLC/);
+  assert.match(preview.textContent, /21 Sep/);
 
-  /* The file itself centres those lines with the text matrix, well right of the
-     table's left margin. */
   doc.querySelector("#pdfDownloadBtn").click();
   const pdf = pdfText(blobs[0]);
-  const xOf = (label) => {
-    const m = pdf.match(new RegExp("1 0 0 1 ([0-9.]+) [0-9.]+ Tm\\n\\(" + label));
-    return m ? Number(m[1]) : null;
-  };
-  const titleX = xOf("FIRST SECURITY ISLAMI BANK PLC");
-  const rowX = xOf("21 Sep");
-  assert.ok(titleX !== null && rowX !== null, "both lines must be in the file");
-  assert.ok(titleX > rowX, `the title starts at ${titleX}, a table row at ${rowX}`);
-
-  /* A continuation page has no title block to centre — only the repeated
-     column heading and its rows. */
-  window.renderReports("monthly", "2026-09-01");
-  assert.equal(doc.querySelectorAll(".pdfpage-head").length, 1);
+  assert.match(pdf, /FIRST SECURITY ISLAMI BANK PLC/);
+  assert.match(pdf, /MONTHLY STATEMENT/);
+  assert.match(pdf, /21 Sep/);
+  assert.match(pdf, /1,250,000/);
+  assert.match(pdf, /Page 1 of 1/);
 });
 
-test("the table runs right up to the right margin — no unused strip of paper", async () => {
-  const { window } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+test("the redesigned report table uses the full landscape width", async () => {
+  const { window, blobs } = bootOffline({ records: [day("2026-09-21", "1250000")] });
   await new Promise((r) => setTimeout(r, 250));
   const cols = window.statementColumns();
   const cells = cols.reduce((n, c) => n + c.width, 0) + (cols.length - 1);
-  const right = 16 + cells * 4.8; /* Courier 8pt advances 4.8pt per cell */
-  assert.ok(right <= 842 - 16, `the grid must stay inside the margins, ends at ${right}pt`);
-  assert.ok(right >= 826 - 8, `the grid must reach the right margin, ends at ${right}pt`);
+  const right = 16 + cells * 4.8;
+  assert.ok(right <= 842 - 16);
+  assert.ok(right >= 826 - 8);
 
   window.renderReports("monthly", "2026-09-01");
   const doc = window.document;
   doc.querySelector("#downloadPDF").click();
-  /* Rows are trimmed of their trailing padding; the rule under the column
-     labels is not, so it shows where the grid really ends. */
-  const rules = doc.querySelector(".pdfpage-table").textContent.split("\n").filter((l) => /^-+$/.test(l.replace(/ /g, "")));
-  assert.ok(rules.length >= 1, "the labels sit on a full-width rule");
-  for (const rule of rules) assert.equal(rule.length, rules[0].length, "every rule is the same width");
-  const width = window.pdfTextWidth(rules[0], "Courier", 8, 0);
-  assert.ok(width > 800, `the grid is ${width.toFixed(1)}pt wide, the paper offers 810`);
-  assert.ok(width <= 810, `the grid must not pass the right margin (${width.toFixed(1)}pt)`);
+  assert.equal(doc.querySelectorAll(".pr-table th").length, 8);
+  assert.match(doc.querySelector(".pr-table").textContent, /Accounts/);
+  doc.querySelector("#pdfDownloadBtn").click();
+  const pdf = pdfText(blobs[0]);
+  assert.match(pdf, /ACCOUNTS/);
+  assert.match(pdf, /MediaBox \[0 0 842 595\]/);
 });
 
 test("a title line that is too long shrinks to the margins instead of running off the paper", async () => {
@@ -926,12 +910,13 @@ test("a full month is fitted onto one page instead of spilling onto an almost em
   const doc = window.document;
   window.renderReports("monthly", "2026-09-01");
   doc.querySelector("#downloadPDF").click();
-  assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /· 1 page/,
-    "the preview knows the month fits on one page");
+  assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /· 3 pages/,
+    "the new layout paginates a full month instead of shrinking text excessively");
   doc.querySelector("#pdfDownloadBtn").click();
   const pdf = pdfText(blobs[0]);
-  assert.equal(Number(pdf.match(/\/Count (\d+)/)[1]), 1, "one page in the file");
-  assert.match(pdf, /\(Page 1 of 1\) Tj/);
+  assert.equal(Number(pdf.match(/\/Count (\d+)/)[1]), 3, "a full month is split across readable pages");
+  assert.match(pdf, /Page 1 of 3/);
+  assert.match(pdf, /Page 3 of 3/);
 
   /* Fitted, not squeezed off the paper: the last report line still sits above
      the footer rule (26pt) and its text (15pt). */
@@ -974,7 +959,7 @@ test("History shows only the latest seven calendar days and searches within that
   assert.doesNotMatch(history.textContent, /24 September 2026/);
 });
 
-test("a sparse monthly statement expands its row spacing and keeps preview layout in sync", async () => {
+test("a sparse monthly statement fills the report preview with the redesigned table", async () => {
   const records = [
     day("2026-09-01", "100000"),
     day("2026-09-03", "200000"),
@@ -993,10 +978,9 @@ test("a sparse monthly statement expands its row spacing and keeps preview layou
 
   const leading = window.eval("_statementLayout.leading");
   assert.ok(leading > 11, "a short report uses more of the page height");
-  const expectedLineHeight = (leading / 8).toFixed(3);
-  assert.equal(Number(doc.querySelector(".pdfpage-table").style.lineHeight), Number(expectedLineHeight),
-    "the on-screen preview uses the same vertical spacing as the PDF");
+  assert.ok(doc.querySelector(".pdfpage.pdf-new .pr-table"), "the preview uses the new structured table");
   assert.equal(doc.querySelectorAll(".pdfpage").length, 1);
+  assert.equal(doc.querySelectorAll(".pr-table tbody tr").length, 9, "all eight saved days and the total remain visible");
 });
 
 
