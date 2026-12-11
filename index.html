@@ -1162,10 +1162,10 @@ function savePdf(lines,filename,layout){
   const sparseExtra=report.rows.length>=4&&report.rows.length<=12
     ?Math.max(0,Math.min(14,(firstTop-bottom-headH-25-baseRowsHeight)/report.rows.length)):0;
   function packRows(){
-    let current=[],used=0,available=firstTop-bottom;
+    let current=[],used=0,available=firstTop-bottom-headH-25;
     report.rows.forEach(row=>{
       const h=rowHeight(row)+(pages.length===0?sparseExtra:0);
-      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom}
+      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom-headH-25}
       current.push(row);used+=rowHeight(row)+(pages.length===0?sparseExtra:0);
     });
     if(current.length||!pages.length)pages.push(current);
