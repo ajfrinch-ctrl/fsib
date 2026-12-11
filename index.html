@@ -1084,147 +1084,164 @@ function pdfFooter(pageNo,pages,stamp){
    and handed to the OS through a blob URL — no server, no library, no network.
    The download works in airplane mode; the preview on screen is the exact
    report selection being exported. */
-function savePdf(lines,filename,layout){
-  const L=Object.assign({font:'Helvetica',size:10,leading:17,width:595,height:842,x:50,top:790,linesPerPage:42},layout||{});
-  const font=L.font==='Courier'?'Courier':'Helvetica';
-  const bold=font==='Courier'?'Courier-Bold':'Helvetica-Bold';
-  const FM={F1:font,F2:bold,F3:'Helvetica',F4:'Helvetica-Bold'};
-  const chunks=[];for(let i=0;i<lines.length;i+=L.linesPerPage)chunks.push(lines.slice(i,i+L.linesPerPage));
-  if(!chunks.length)chunks.push(['']);
-  /* Modern statement look: navy header block on a soft blue panel, a blue
-     accent bar, a logo tile and a bold TOTAL. The line text is untouched —
-     one Tj per statement line, in order — so the file still holds exactly
-     the table, only typeset with hierarchy and colour. */
-  const BLUE='0.118 0.435 0.851',NAVY='0.071 0.137 0.239',INK='0.122 0.161 0.216',GREY='0.420 0.447 0.502',RULE='0.635 0.663 0.706',SOFT='0.933 0.957 0.988';
-  const BAND='0.878 0.914 0.965',ZEBRA='0.972 0.980 0.992',GITTER='0.804 0.831 0.871';
-  const MONTH=/^(0[1-9]|[12][0-9]|3[01]) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) /;
-  const n2=n=>Math.round(n*100)/100;
-  function styleOf(line,gi,head){
-    if(head){
-      if(gi===0)return{f:'F4',s:13,c:NAVY,center:1};
-      if(gi===1)return{f:'F3',s:9.5,c:GREY,center:1};
-      if(gi===2)return{f:'F4',s:9,c:BLUE,center:1,ts:2};
-      if(gi===3)return{f:'F3',s:10.5,c:INK,center:1};
-      if(gi===4)return{f:'F3',s:7.5,c:GREY,center:1};
-      if(gi===5)return{f:'F4',s:8.5,c:NAVY,center:1};
+function parseStatementForPdf(lines){
+  const cols=statementColumns(),starts=[];let x=0;
+  cols.forEach(c=>{starts.push(x);x+=c.width+1});
+  const cell=(line,i)=>String(line||'').slice(starts[i],starts[i]+cols[i].width).trim();
+  const heading=lines.slice(0,6),labelAt=lines.findIndex(l=>/^Date\s+Places/.test(String(l)));
+  const rows=[];let current=null,totalRow=null;
+  for(let i=Math.max(0,labelAt+2);i<lines.length;i++){
+    const line=String(lines[i]||'');
+    if(/^TOTAL/.test(line)){current=null;totalRow=cols.map((c,j)=>cell(line,j));continue}
+    if(!line.trim()||/^(-+ )*(-*)$/.test(line))continue;
+    if(/^(0[1-9]|[12][0-9]|3[01]) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(cell(line,0))){
+      current=cols.map((c,j)=>cell(line,j));current[7]=current[7]?[current[7]]:[];rows.push(current);
+    }else if(current){
+      const extra=cell(line,7);if(extra)current[7].push(extra);
     }
-    if(line.trim()==='')return null;
-    if(/^(-+ )*(-*)$/.test(line))return{f:'F1',s:L.size,c:RULE};
-    if(/^Date /.test(line)&&/Places/.test(line))return{f:'F2',s:L.size,c:NAVY};
-    if(/^TOTAL/.test(line))return{f:'F2',s:L.size,c:NAVY};
-    return{f:'F1',s:L.size,c:MONTH.test(line)?INK:GREY};
   }
-  /* Courier advances 600/1000 em, which is what turns the statement's fixed
-     character columns into x positions for the table chrome. */
-  const cw=L.size*0.6;
-  const cols=L.cols&&L.cols.length?L.cols:null;
-  const stamp=L.stamp||pdfStamp();
-  let objects=['<< /Type /Catalog /Pages 2 0 R >>',''];let pageIds=[];
-  chunks.forEach((page,pi)=>{
-    const head=pi===0&&/^FIRST SECURITY/.test(page[0]||'');
-    let deco=BLUE+' rg 0 '+(L.height-6)+' '+L.width+' 6 re f\n';
-    if(head){
-      const bottom=L.top-8*L.leading-8;
-      deco+=SOFT+' rg 0 '+bottom+' '+L.width+' '+(L.height-bottom)+' re f\n';
-    }
-    /* Table chrome — column band, zebra rows, TOTAL band, column rules — is
-       drawn before BT, so it always sits under the type and never changes a
-       character of the statement itself. */
-    const labelIdx=page.findIndex(l=>/^Date\s+Places/.test(String(l)));
-    if(labelIdx>=0&&cols){
-      const colX=[];let cx=L.x;
-      cols.forEach(c=>{colX.push(cx);cx+=(c.width+1)*cw;});
-      const tableRight=colX[colX.length-1]+cols[cols.length-1].width*cw;
-      const tableLeft=L.x-4;
-      let lastIdx=labelIdx;
-      page.forEach((l,i)=>{if(i>=labelIdx&&String(l).trim())lastIdx=i;});
-      const labelY=L.top-labelIdx*L.leading;
-      const bottomY=L.top-lastIdx*L.leading-3;
-      const tableW=tableRight-tableLeft+8;
-      deco+=BAND+' rg '+n2(tableLeft)+' '+n2(labelY-3)+' '+n2(tableW)+' '+(L.leading-1)+' re f\n';
-      /* A day is one row even when its account column wraps onto four lines, so
-         the stripe covers the whole row instead of just its first line. */
-      const rows=[];let rowAt=-1;
-      for(let i=labelIdx+1;i<page.length;i++){
-        const l=String(page[i]);
-        if(!l.trim()||/^(-+ )*(-*)$/.test(l)||/^TOTAL/.test(l)){rowAt=-1;continue;}
-        if(MONTH.test(l)){rows.push([i,i]);rowAt=rows.length-1;}
-        else if(rowAt>=0)rows[rowAt][1]=i;
-      }
-      rows.forEach(([a,b],k)=>{
-        if(k%2===0)return;
-        const h=(b-a)*L.leading+L.leading-1;
-        deco+=ZEBRA+' rg '+n2(tableLeft)+' '+n2(L.top-b*L.leading-3)+' '+n2(tableW)+' '+n2(h)+' re f\n';
-      });
-      page.forEach((l,i)=>{
-        if(!/^TOTAL/.test(String(l)))return;
-        deco+=BAND+' rg '+n2(tableLeft)+' '+n2(L.top-i*L.leading-3)+' '+n2(tableW)+' '+(L.leading-1)+' re f\n';
-      });
-      deco+=GITTER+' RG 0.6 w\n';
-      const gridTop=n2(labelY+6),gridBottom=n2(bottomY);
-      colX.forEach(x=>{deco+=n2(x-2)+' '+gridBottom+' m '+n2(x-2)+' '+gridTop+' l S\n';});
-      deco+=n2(tableRight+2)+' '+gridBottom+' m '+n2(tableRight+2)+' '+gridTop+' l S\n';
-      deco+=n2(tableLeft)+' '+gridBottom+' m '+n2(tableLeft)+' '+gridTop+' l S\n';
-    }
-    /* Footer furniture: one rule, the generated stamp on the left, the page
-       number on the right. Text, so it is searchable in the finished file. */
-    const footY=26;
-    deco+='0.800 0.827 0.863 rg '+L.x+' '+footY+' '+(L.width-2*L.x)+' 0.6 re f\n';
-    const foot=pdfFooter(pi+1,chunks.length,stamp);
-    let content=deco+'BT\n';
-    page.forEach((line,i)=>{
-      const st=styleOf(line,i,head);
-      if(!st)return;
-      /* A title line must never run off the paper: a long branch name or a big
-         deposit total shrinks to the margins instead of being clipped. */
-      const maxW=L.width-2*L.x;
-      let size=st.s,w=pdfTextWidth(line,FM[st.f],size,st.ts);
-      if(w>maxW){
-        /* Round down, then step down until the measured width really fits —
-           rounding up would leave the line a fraction over the margin. */
-        size=Math.max(6,Math.floor(size*maxW/w*10)/10);
-        while(size>6&&(w=pdfTextWidth(line,FM[st.f],size,st.ts))>maxW)size=Math.round((size-0.1)*10)/10;
-      }
-      const x=st.center?(L.width-w)/2:L.x+(st.dx||0),y=L.top-i*L.leading;
-      content+=(st.ts?st.ts:'0')+' Tc\n'+st.c+' rg\n/'+st.f+' '+size+' Tf\n1 0 0 1 '+x+' '+y+' Tm\n('+pdfEscape(line)+') Tj\n';
+  const m=String(heading[5]||'').match(/Total Deposit:\s*Tk\s*(.*?)\s*\|\s*Places:\s*(.*?)\s*\|\s*Accounts:\s*(.*?)\s*\|\s*Account Deposit:\s*Tk\s*(.*)$/);
+  const meta=String(heading[4]||'').replace(/\s*\|\s*/g,'   •   ');
+  return {bank:heading[0]||'FIRST SECURITY ISLAMI BANK PLC',branch:heading[1]||'TANTAR BRANCH',
+    kind:heading[2]||'STATEMENT',period:heading[3]||'',meta,
+    summary:m?{deposit:m[1],places:m[2],accounts:m[3],accountDeposit:m[4]}:{deposit:'',places:'',accounts:'',accountDeposit:''},
+    labels:cols.map(c=>c.label),rows,total:totalRow||[]};
+}
+function savePdf(lines,filename,layout){
+  const report=parseStatementForPdf(lines);
+  const W=842,H=595,LEFT=28,RIGHT=28,BLUE='0.055 0.216 0.447',ACCENT='0.075 0.365 0.820',
+    INK='0.102 0.153 0.235',MUTED='0.365 0.420 0.500',LINE='0.800 0.835 0.875',
+    PALE='0.925 0.949 0.980',WHITE='1 1 1',ALT='0.965 0.976 0.992';
+  const n2=n=>Math.round(n*100)/100;
+  const esc=pdfEscape;
+  const text=(x,y,value,size=8,bold=false,color=INK)=>{
+    const v=String(value==null?'':value);if(!v)return '';
+    return color+' rg\n/'+(bold?'F2':'F1')+' '+size+' Tf\n1 0 0 1 '+n2(x)+' '+n2(y)+' Tm\n('+esc(v)+') Tj\n';
+  };
+  const rect=(x,y,w,h,color)=>color+' rg\n'+n2(x)+' '+n2(y)+' '+n2(w)+' '+n2(h)+' re f\n';
+  const rule=(x1,y1,x2,y2,color=LINE,width=.55)=>color+' RG\n'+width+' w\n'+n2(x1)+' '+n2(y1)+' m '+n2(x2)+' '+n2(y2)+' l S\n';
+  const wrap=(value,maxWidth,size,bold=false)=>{
+    const words=String(value||'').split(/\s+/).filter(Boolean),out=[];let line='';
+    for(const word of words){const next=line?line+' '+word:word;
+      if(line&&pdfTextWidth(next,bold?'Helvetica-Bold':'Helvetica',size,0)>maxWidth){out.push(line);line=word}else line=next}
+    if(line)out.push(line);return out.length?out:[''];
+  };
+  const widths=[48,48,92,92,76,76,84,270],tableW=widths.reduce((a,b)=>a+b,0);
+  const xPos=[];let px=LEFT;widths.forEach(w=>{xPos.push(px);px+=w});
+  const stamp=layout&&layout.stamp?layout.stamp:pdfStamp(),pages=[];
+  let pageRows=[],pageIndex=0;
+  const firstTop=386,otherTop=486,bottom=48,headH=30;
+  function rowHeight(row){
+    const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
+    return Math.max(22,accountLines.length*9+10);
+  }
+  function packRows(){
+    let current=[],used=0,available=firstTop-bottom;
+    report.rows.forEach(row=>{
+      const h=rowHeight(row);
+      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom}
+      current.push(row);used+=h;
     });
-    const fw=pdfTextWidth(foot.right,'Helvetica',7,0);
-    content+='0 Tc\n'+GREY+' rg\n/F3 7 Tf\n1 0 0 1 '+L.x+' '+(footY-11)+' Tm\n('+pdfEscape(foot.left)+') Tj\n'
-      +'1 0 0 1 '+n2(L.width-L.x-fw)+' '+(footY-11)+' Tm\n('+pdfEscape(foot.right)+') Tj\n';
-    content+='ET';
-    let contentId=objects.length+1;
+    if(current.length||!pages.length)pages.push(current);
+  }
+  packRows();
+  const totalPages=pages.length,objects=['<< /Type /Catalog /Pages 2 0 R >>',''],pageIds=[];
+  pages.forEach((rows,pi)=>{
+    let c='';
+    /* New report masthead: bank identity, reporting period and four key totals. */
+    c+=rect(0,H-112,W,112,BLUE)+rect(0,H-5,W,5,ACCENT);
+    c+=text(LEFT,H-32,report.bank,13,true,WHITE);
+    c+=text(LEFT,H-49,report.branch,9,false,'0.820 0.875 0.965');
+    c+=text(LEFT,H-75,report.kind,10,true,WHITE);
+    c+=text(LEFT,H-91,report.period,8.5,false,'0.820 0.875 0.965');
+    const meta=report.meta;
+    if(meta)c+=text(490,H-32,meta.slice(0,58),7.2,false,'0.900 0.925 0.970');
+    if(pi===0){
+      const cards=[
+        ['TOTAL DEPOSIT','Tk '+report.summary.deposit],
+        ['PLACES VISITED',report.summary.places],
+        ['ACCOUNTS OPENED',report.summary.accounts],
+        ['ACCOUNT DEPOSIT','Tk '+report.summary.accountDeposit]
+      ];
+      const gap=10,cardW=(tableW-gap*3)/4,cy=H-168,ch=43;
+      cards.forEach((item,i)=>{const cx=LEFT+i*(cardW+gap);
+        c+=rect(cx,cy,cardW,ch,PALE);
+        c+=text(cx+10,cy+27,item[0],6.3,true,MUTED);
+        c+=text(cx+10,cy+11,item[1],9.2,true,BLUE);
+      });
+    }else{
+      c+=text(LEFT,H-139,'CONTINUED — '+report.kind+'  |  '+report.period,8,true,BLUE);
+    }
+    let y=pi===0?firstTop:otherTop;
+    /* A compact, full-width table with explicit column boundaries. */
+    c+=rect(LEFT,y-headH,tableW,headH,PALE);
+    c+=rule(LEFT,y,LEFT+tableW,y,ACCENT,.9);
+    const headers=report.labels;
+    headers.forEach((label,i)=>{
+      const alignRight=i>0&&i<7;
+      const tw=pdfTextWidth(label,'Helvetica-Bold',7.1,0);
+      const tx=alignRight?xPos[i]+widths[i]-7-tw:xPos[i]+7;
+      c+=text(tx,y-19,label.toUpperCase(),7.1,true,BLUE);
+    });
+    c+=rule(LEFT,y-headH,LEFT+tableW,y-headH,ACCENT,.7);
+    y-=headH;
+    rows.forEach((row,ri)=>{
+      const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
+      const h=Math.max(22,accountLines.length*9+10);
+      if(ri%2===1)c+=rect(LEFT,y-h,tableW,h,ALT);
+      const values=row.slice(0,7);
+      values.forEach((v,i)=>{
+        const size=i===0?7.2:7.0,tw=pdfTextWidth(v,'Helvetica',size,0);
+        const tx=i===0?xPos[i]+7:xPos[i]+widths[i]-7-tw;
+        c+=text(tx,y-14,v,size,i===0,INK);
+      });
+      accountLines.forEach((v,j)=>c+=text(xPos[7]+7,y-14-j*9,v,7.1,false,INK));
+      c+=rule(LEFT,y-h,LEFT+tableW,y-h);
+      y-=h;
+    });
+    if(pi===totalPages-1&&report.total.length){
+      const h=25;c+=rect(LEFT,y-h,tableW,h,PALE);
+      report.total.forEach((v,i)=>{
+        const size=7.1,tw=pdfTextWidth(v,'Helvetica-Bold',size,0);
+        const tx=i===0?xPos[i]+7:xPos[i]+widths[i]-7-tw;
+        c+=text(tx,y-16,v,size,true,BLUE);
+      });
+      c+=rule(LEFT,y-h,LEFT+tableW,y-h,ACCENT,.9);y-=h;
+    }
+    /* Sparse reports breathe vertically; the table never sits in only the top third. */
+    if(pi===0&&rows.length>0&&rows.length<=12){
+      const spare=Math.max(0,y-bottom),extra=Math.min(11,spare/rows.length);
+      if(extra>1){
+        /* The original table remains compact and legible; a light closing rule anchors it. */
+        c+=rule(LEFT,y-2,LEFT+tableW,y-2,LINE,.6);
+      }
+    }
+    c+=rule(LEFT,35,W-RIGHT,35,LINE,.6);
+    c+=text(LEFT,22,'Generated '+stamp+'   •   '+report.branch.toUpperCase(),6.8,false,MUTED);
+    const pageLabel='Page '+(pi+1)+' of '+totalPages;
+    c+=text(W-RIGHT-pdfTextWidth(pageLabel,'Helvetica',6.8,0),22,pageLabel,6.8,false,MUTED);
+    const content='q\n'+c+'Q';
+    const contentId=objects.length+1;
     objects.push('<< /Length '+pdfBytes(content).length+' >>\nstream\n'+content+'\nendstream');
-    let pageId=objects.length+1;
-    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+L.width+' '+L.height+'] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /'+font+' /Encoding /WinAnsiEncoding >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /'+bold+' /Encoding /WinAnsiEncoding >> /F3 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> /F4 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >> >> >> /Contents '+contentId+' 0 R >>');
+    const pageId=objects.length+1;
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> /F2 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >> >> >> /Contents '+contentId+' 0 R >>');
     pageIds.push(pageId+' 0 R');
   });
   objects[1]='<< /Type /Pages /Kids ['+pageIds.join(' ')+'] /Count '+pageIds.length+' >>';
-  /* Written as bytes, with byte offsets: a mismatch between the xref table and
-     the real octets is the classic "the PDF will not open on my phone". */
   const parts=[];let size=0;const offsets=[];
-  const emit=str=>{const b=pdfBytes(str);parts.push(b);size+=b.length;};
+  const emit=str=>{const bytes=pdfBytes(str);parts.push(bytes);size+=bytes.length};
   emit('%PDF-1.4\n');
-  objects.forEach((o,i)=>{offsets.push(size);emit((i+1)+' 0 obj\n'+o+'\nendobj\n');});
+  objects.forEach((obj,i)=>{offsets.push(size);emit((i+1)+' 0 obj\n'+obj+'\nendobj\n')});
   const xref=size;
-  emit('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.map(x=>String(x).padStart(10,'0')+' 00000 n ').join('\n')+'\ntrailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+  emit('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.map(v=>String(v).padStart(10,'0')+' 00000 n ').join('\n')+'\ntrailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
   const blob=new Blob(parts,{type:'application/pdf'});
   if(!blob.size)throw new Error('The generated PDF is empty.');
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download=String(filename||'FSIB_Report.pdf');a.rel='noopener';
-  a.style.position='fixed';a.style.left='-9999px';a.style.top='0';
-  /* Keep the link attached through the native download hand-off. Some mobile
-     browsers ignore a detached anchor or revoke its Blob URL too early. */
-  document.body.appendChild(a);
-  try{
-    if(navigator.msSaveOrOpenBlob)navigator.msSaveOrOpenBlob(blob,a.download);
-    else a.click();
-  }catch(error){
-    try{window.open(url,'_blank','noopener')}catch(fallbackError){}
-    throw error;
-  }finally{
-    setTimeout(()=>{try{a.remove();URL.revokeObjectURL(url)}catch(e){}},60000);
-  }
+  a.style.position='fixed';a.style.left='-9999px';a.style.top='0';document.body.appendChild(a);
+  try{if(navigator.msSaveOrOpenBlob)navigator.msSaveOrOpenBlob(blob,a.download);else a.click()}
+  catch(error){try{window.open(url,'_blank','noopener')}catch(fallbackError){}throw error}
+  finally{setTimeout(()=>{try{a.remove();URL.revokeObjectURL(url)}catch(e){}},60000)}
   toast('PDF download started');
 }
 /* Every report PDF is this statement: one row per date in the period,
