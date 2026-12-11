@@ -1469,8 +1469,23 @@ function previewPDF(lines,filename,title,layout){
   _pdfPending={lines,filename,layout:layout||null};
   const report=parseStatementForPdf(lines),stamp=pdfStamp();
   _pdfPending.layout=_pdfPending.layout?Object.assign({},_pdfPending.layout,{stamp}):null;
-  const chunks=[];let at=0;
-  while(at<report.rows.length||!chunks.length){const take=chunks.length===0?12:17;chunks.push(report.rows.slice(at,at+take));at+=take;if(at>=report.rows.length)break}
+  const chunks=[];let current=[],used=0,available=386-48-30-25;
+  const previewRowHeight=row=>{
+    let count=0;
+    (row[7]||[]).forEach(value=>{
+      const words=String(value||'').split(/\s+/).filter(Boolean);let line='';
+      words.forEach(word=>{const next=line?line+' '+word:word;
+        if(line&&pdfTextWidth(next,'Helvetica',7.1,0)>256){count++;line=word}else line=next});
+      if(line)count++;
+    });
+    return Math.max(22,count*9+10);
+  };
+  report.rows.forEach(row=>{
+    const h=previewRowHeight(row);
+    if(current.length&&used+h>available){chunks.push(current);current=[];used=0;available=486-48-30-25}
+    current.push(row);used+=h;
+  });
+  if(current.length||!chunks.length)chunks.push(current);
   $('#pdfPreviewTitle').textContent=title||'Report Preview';
   $('#pdfPreviewMeta').textContent=filename+' · '+chunks.length+' page'+(chunks.length>1?'s':'')+' · '+report.rows.length+' dates';
   const cards=[['TOTAL DEPOSIT','Tk '+report.summary.deposit],['PLACES VISITED',report.summary.places],
