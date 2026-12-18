@@ -10,8 +10,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="FSIB Marketing">
 <meta name="description" content="FSIB Branch Marketing Report — Mobile-first PWA single-file edition">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23057a55'/%3E%3Ctext x='96' y='114' font-family='system-ui,sans-serif' font-size='58' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EFSIB%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23057a55'/%3E%3Ctext x='96' y='114' font-family='system-ui,sans-serif' font-size='58' font-weight='800' text-anchor='middle' fill='%23ffffff'%3EFSIB%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icons/icon-192.svg">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
 <title>FSIB Branch Marketing Report</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
@@ -978,19 +979,8 @@ body:not(.dark) .bd-date-pill svg{color:#059669}
 </div>
 
 <script>
-/* Dynamic PWA icon & manifest injection for HTTPS hosting (single-file friendly) */
-(function(){
-  try{
-    if(location.protocol==='https:'||location.hostname==='localhost'){
-      const iconSvg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="42" fill="#0b57d0"/><text x="96" y="114" font-family="system-ui,sans-serif" font-size="58" font-weight="800" text-anchor="middle" fill="#ffffff">FSIB</text></svg>';
-      const iconUrl='data:image/svg+xml,'+encodeURIComponent(iconSvg);
-      const manifest={name:'FSIB Branch Marketing Report',short_name:'FSIB Report',start_url:'./',display:'standalone',background_color:'#f3f6fb',theme_color:'#0b57d0',icons:[{src:iconUrl,sizes:'192x192',type:'image/svg+xml',purpose:'any maskable'}]};
-      const blob=new Blob([JSON.stringify(manifest)],{type:'application/manifest+json'});
-      const link=document.createElement('link');link.rel='manifest';link.href=URL.createObjectURL(blob);document.head.appendChild(link);
-    }
-  }catch(e){}
-})();
-
+/* The static manifest and icons are published with the app shell. Keeping
+   them same-origin also works below a GitHub Pages /fsib/ scope. */
 
 /* Cloud config — shared by all devices through this site's own /api/sync route, which is
    backed by Netlify Blobs (store "fsib-app", key "state", strong consistency).
@@ -3922,7 +3912,31 @@ function isInstalledPWA(){
 if(isInstalledPWA()){
   document.getElementById("installBtn")?.classList.add("hidden");
 }
-/* Single-file edition: service-worker/PWA registration is intentionally omitted. */
+/* PWA registration is required for installability and offline launch. Relative
+   URLs keep the worker and its scope correct on both Netlify and /fsib/ Pages
+   deployments; insecure/file contexts simply use the ordinary web app. */
+let _swReloaded=false;
+if("serviceWorker" in navigator && window.isSecureContext){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker.register("./service-worker.js",{scope:"./",updateViaCache:"none"})
+      .then(registration=>{
+        console.log("FSIB Marketing PWA registered:",registration.scope);
+        if(typeof registration.update==="function"){
+          registration.update().catch(error=>console.error("FSIB Marketing PWA update failed:",error));
+        }
+      })
+      .catch(error=>console.error("FSIB Marketing PWA registration failed:",error));
+  });
+  /* Reload once when a new worker takes control, so an installed phone does
+     not keep running an older cached shell after an update. */
+  if(navigator.serviceWorker.controller){
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{
+      if(_swReloaded)return;
+      _swReloaded=true;
+      try{location.reload();}catch(e){}
+    });
+  }
+}
 $('#closePdfPreview').onclick=closePdfPreview;
 $('#pdfBackBtn').onclick=closePdfPreview;
 $('#pdfDownloadBtn').onclick=confirmPdfDownload;

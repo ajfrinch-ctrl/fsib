@@ -17,7 +17,7 @@ test("no JSONBin credential or endpoint is left in the shipped app shell", () =>
   assert.doesNotMatch(shell, /api\.jsonbin\.io/);
   assert.doesNotMatch(shell, /X-Master-Key|X-Access-Key/);
   assert.doesNotMatch(shell, /\$2a\$10\$/, "a bcrypt-style key must not ship in the page");
-  assert.match(SW, /fsib-branch-marketing-v14/);
+  assert.match(SW, /fsib-branch-marketing-v15/);
 });
 
 /* A cache-first shell is how a phone keeps "working" while running a build from
@@ -36,4 +36,27 @@ test("the app shell is network-first, with the cache as the offline fallback", (
     "an offline navigation must fall back to the cached shell");
   /* and a navigation must be recognised as shell traffic */
   assert.match(SW, /request\.mode === "navigate"/);
+});
+
+test("the app shell registers a secure relative worker and uses the published manifest", () => {
+  const shell = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  const manifestRoot = new URL("../", import.meta.url);
+
+  assert.match(shell, /<link rel="manifest" href="\.\/manifest\.json">/);
+  assert.match(shell, /if\("serviceWorker" in navigator && window\.isSecureContext\)/);
+  assert.match(shell, /navigator\.serviceWorker\.register\("\.\/service-worker\.js",\{scope:"\.\/",updateViaCache:"none"\}\)/);
+  assert.doesNotMatch(shell, /application\/manifest\+json/,
+    "a blob manifest must not replace the published manifest");
+  assert.doesNotMatch(shell, /Dynamic PWA icon & manifest injection/);
+  assert.doesNotMatch(shell, /service-worker\/PWA registration is intentionally omitted/);
+
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.start_url, "./");
+  assert.equal(manifest.scope, "./");
+  for (const size of ["192x192", "512x512"]) {
+    const icon = manifest.icons.find((candidate) => candidate.sizes === size && candidate.type === "image/png");
+    assert.ok(icon, `the manifest includes a ${size} PNG icon`);
+    assert.ok(readFileSync(new URL(icon.src, manifestRoot)).length > 0, `${icon.src} is published`);
+  }
 });

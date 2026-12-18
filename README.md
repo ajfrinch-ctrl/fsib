@@ -288,7 +288,7 @@ channel: /api/live long-poll”). Keep the two in step.
 ```bash
 npm install
 npm run dev        # http://localhost:8080 — cloud state in .tmp/dev-state.json
-npm test           # 115 tests: store/live/client sync, standalone static-host API fallback, warm Netlify Blobs token regression, backup validation/restore, CORS and offline e2e, PDF/report layout, WhatsApp templates, new deposit-field round trips, History windows, delete PIN, and save-without-popup
+npm test           # 116 tests: store/live/client sync, standalone static-host API fallback, warm Netlify Blobs token regression, backup validation/restore, CORS and offline e2e, PDF/report layout, PWA manifest/worker regression, WhatsApp templates, new deposit-field round trips, History windows, delete PIN, and save-without-popup
 npm run typecheck  # tsc over src/ and netlify/
 npm run build      # produce public/
 ```
