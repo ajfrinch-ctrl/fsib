@@ -96,3 +96,16 @@ No design, feature, Firebase/Supabase config, API endpoint, dependency, or data 
 - Data integrity (Blobs/IndexedDB/localStorage/backup): **unchanged, no destructive ops**; production data read: NOT TESTED
 - Local test suite: **94/108 pass, 14 pre-existing failures** (mixed upload on `main`) — reported, not silently "fixed"
 - Automatic-deployment end-to-end test: **NOT POSSIBLE until the Netlify-side blocker in §৬ is cleared** — proven by pushing this branch (`arena/e80259b0-fsib`, commit `b50dae7`, PR #23): ~2 min later `arena-e80259b0-fsib--fsib.netlify.app` does **not** exist and `main--fsib.netlify.app` still serves `v12`, i.e. Netlify builds **no** new push at all (consistent with auto-deploy off / disconnected integration / the credit-exceeded skip). Production was not touched; merging PR #23 remains the user's decision.
+
+## ৯. GitHub Pages থেকে cloud sync — architecture ও troubleshooting
+
+**Architecture (verified in source + live):**
+- GitHub Pages static-only — কোনো server code runs there. The app shell detects its host: `STATIC_HOST_API = { 'ajfrinch-ctrl.github.io': 'https://fsib.netlify.app', '': 'https://fsib.netlify.app' }` (`index.html` ~L781), so a Pages install sends its API calls **cross-origin** to the Netlify deployment's `/api/sync` + `/api/live` — the same blob store every phone uses.
+- CORS is supported by the functions: OPTIONS preflight answered, `access-control-allow-origin: *` **by default** (restrictable via `FSIB_ALLOWED_ORIGINS`), `x-fsib-token` allowed in `access-control-allow-headers`. Verified locally with `Origin: https://ajfrinch-ctrl.github.io`: preflight 204 + ACAO `*`, GET 200 + ACAO `*`, `/api/live` 304 + ACAO `*`.
+- Live production check: `GET https://fsib.netlify.app/api/sync` → **200**, `version: 304`, all records (Aug–Dec 2026) + settings intact; `GET /api/live?version=0&wait=1` → **200 `{changed:true, version:304}`**. So the cloud backend and data are healthy; Pages syncs the **same** cloud state. (The stale `v12` prod shell is only the Netlify-hosted UI, not the data.)
+
+**If a phone opened from Pages shows no sync, check in this order:**
+1. Netlify env **`FSIB_ALLOWED_ORIGINS`** — if set to a list that omits `https://ajfrinch-ctrl.github.io`, the browser blocks the responses (no ACAO) while same-origin on `fsib.netlify.app` keeps working. Fix: add `https://ajfrinch-ctrl.github.io` or unset the variable.
+2. Netlify env **`FSIB_WRITE_TOKEN`** — if set, every write needs `x-fsib-token`. The token is stored in **per-origin** localStorage, so a token saved on `fsib.netlify.app` is absent on `ajfrinch-ctrl.github.io` → writes from Pages get `401 write-token-required` (reads stay public). Fix: open `https://ajfrinch-ctrl.github.io/fsib/?token=<same-token>` **once per device**.
+3. A stale saved API override (`bmr_v1_apiOrigin` in localStorage, set by an old `?api=` URL) — reset by opening `…/fsib/?api=https://fsib.netlify.app`.
+4. Read the exact error in the app's sync log / browser console (401 vs CORS-block vs 409 version-conflict tell these apart). The Pages service worker never intercepts cross-origin `/api/` calls — by design.
