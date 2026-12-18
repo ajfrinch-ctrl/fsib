@@ -1016,6 +1016,11 @@ const STATIC_HOST_API={
   'ajfrinch-ctrl.github.io':'https://fsib.netlify.app',
   '':'https://fsib.netlify.app' /* file:// single-file launch */
 };
+/* A standalone static copy has no /api/* of its own. Use the existing Netlify
+   backend instead of creating a second, empty database. The Netlify host and
+   local development servers keep same-origin API calls. */
+const DEFAULT_CLOUD_ORIGIN='https://fsib.netlify.app';
+const SAME_ORIGIN_API_HOSTS=new Set(['fsib.netlify.app','localhost','127.0.0.1','::1']);
 const API_ORIGIN_KEY='bmr_v1_apiOrigin';
 function cloudOrigin(){
   try{
@@ -1026,6 +1031,7 @@ function cloudOrigin(){
     if(saved)return String(saved).replace(/\/+$/,'');
     const hit=STATIC_HOST_API[location.hostname];
     if(hit)return hit;
+    if(!SAME_ORIGIN_API_HOSTS.has(location.hostname))return DEFAULT_CLOUD_ORIGIN;
   }catch(e){}
   return '';
 }
@@ -1107,10 +1113,9 @@ let settings=Object.assign({},DEFAULT_SETTINGS,JSON.parse(localStorage.getItem(K
 /* Sync is always real-time. Older builds stored autoSync / realtime switches
    in this object; they are not settings anymore and must not be honoured,
    shown, or uploaded. */
-const RETIRED_SYNC_SETTING_KEYS=['autoSync','realtime'];
 function scrubRetiredSyncSettings(){
   let dirty=false;
-  RETIRED_SYNC_SETTING_KEYS.forEach(k=>{
+  SYNC_CONFIG.RETIRED_SYNC_SETTING_KEYS.forEach(k=>{
     if(settings&&Object.prototype.hasOwnProperty.call(settings,k)){delete settings[k];dirty=true;}
   });
   return dirty;
@@ -1145,7 +1150,7 @@ function save(){
   persistLocalAsync();
   markDirtyAndSchedule();
 }function esc(x=''){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function today(){const d=new Date();const year=d.getFullYear();const month=String(d.getMonth()+1).padStart(2,"0");const day=String(d.getDate()).padStart(2,"0");return `${year}-${month}-${day}`;}function num(v){return Number(String(v??'').replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g,''))||0}function money(n){return num(n).toLocaleString('en-IN',{maximumFractionDigits:2})}/* Lakh for the WhatsApp note: truncated, never rounded — Tk 30,79,541 reads
-   30.79 Lac the way the branch reads it, not 30.80. */function lac(n){return (Math.trunc(num(n)/1000)/100).toFixed(2)+' Lac'}function toast(t){let e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e.t);e.t=setTimeout(()=>e.style.display='none',2800)}function dateDMY(d){if(!d)return '';const s=String(d).slice(0,10);const p=s.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s}function dateText(d){return new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'})}function dateShort(d){return new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}function parseAnyDate(v){const s=String(v||'').trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return ''}function cashTotal(r){return num(r&&r.cash)+num(r&&r.cashOther)}function agentTotal(r){return num(r&&r.agent)+num(r&&r.agentKatherpul)+num(r&&r.agentMogra)}function total(r){return ['cash','cashOther','clearing','rtgs','npsb','agent','agentKatherpul','agentMogra'].reduce((a,k)=>a+num(r&&r[k]),0)}
+   30.79 Lac the way the branch reads it, not 30.80. */function lac(n){return (Math.trunc(num(n)/1000)/100).toFixed(2)+' Lac'}function toast(t){let e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e.t);e.t=setTimeout(()=>e.style.display='none',2800)}function dateDMY(d){if(!d)return '';const s=String(d).slice(0,10);const p=s.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:s}function dateText(d){return new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}function dateShort(d){return new Date(d+'T12:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short'})}function parseAnyDate(v){const s=String(v||'').trim();let m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');return ''}function cashTotal(r){return num(r&&r.cash)+num(r&&r.cashOther)}function agentTotal(r){return num(r&&r.agent)+num(r&&r.agentKatherpul)+num(r&&r.agentMogra)}function total(r){return ['cash','cashOther','clearing','rtgs','npsb','agent','agentKatherpul','agentMogra'].reduce((a,k)=>a+num(r&&r[k]),0)}
 /* Use one definition everywhere: an account row is an account type plus the
    money it brought in, and a truthiness check on a string makes counts
    disagree. Account numbers are not collected anymore. */
@@ -1533,7 +1538,7 @@ function renderEntry(record){
     <div class="v3-savebar">
       <div class="v3-sb-val"><span>Total Deposit</span><b id="saveTotal">৳ 0</b></div>
       <button type="button" class="outline v3-next-btn" id="wizNextBtn">Next →</button>
-      <button class="primary v3-save-btn" id="saveBtn" type="submit">Save &amp; Share</button>
+      <button class="primary v3-save-btn" id="saveBtn" type="submit">Save Daily Data</button>
     </div>
   </form>`;
   bindEntry();
@@ -1556,7 +1561,29 @@ function switchEntryTab(tab){
   window.scrollTo(0,0);
 }
 function plainNum(v){return String(v??'').replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g,'')}
-function currentForm(){let f=$('#form');return {date:$('#date').value,places:plainNum($('#places').value), cash:plainNum($('#cash').value),cashOther:plainNum($('#cashOther')?$('#cashOther').value:''),clearing:plainNum($('#clearing').value),rtgs:plainNum($('#rtgs').value),npsb:plainNum($('#npsb').value),agent:plainNum($('#agent')?$('#agent').value:''),agentKatherpul:plainNum($('#agentKatherpul')?$('#agentKatherpul').value:''),agentMogra:plainNum($('#agentMogra')?$('#agentMogra').value:''),accounts:$$('.account').map(x=>{const a={category:x.querySelector('.acat').value,amount:plainNum(x.querySelector('.aamount').value)};const c=x.querySelector('.acount').value.replace(/[^0-9]/g,'');if(c)a.count=c;return a}).filter(x=>x.amount),updated:new Date().toISOString()}}
+function validBackupDate(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d||'')))return false;const x=new Date(d+'T12:00:00Z');return !Number.isNaN(x.getTime())&&x.toISOString().slice(0,10)===d}
+function readBackupRows(input){
+  if(!Array.isArray(input))return null;
+  const out=[];
+  for(const r of input){
+    if(!r||typeof r!=='object'||Array.isArray(r)||!validBackupDate(r.date))return null;
+    const clean={...r};
+    for(const k of ['officers','visits','accounts'])if(clean[k]!==undefined&&!Array.isArray(clean[k]))return null;
+    for(const k of ['places','cash','cashOther','clearing','rtgs','npsb','agent','agentKatherpul','agentMogra'])if(clean[k]!==undefined&&!validAmount(clean[k]))return null;
+    if(Array.isArray(clean.accounts)){
+      const accounts=[];
+      for(const a of clean.accounts){
+        if(!a||typeof a!=='object'||Array.isArray(a)||(a.amount!==undefined&&!validAmount(a.amount))||(a.count!==undefined&&!/^\d+$/.test(plainNum(a.count))))return null;
+        const copy={...a};delete copy.no;accounts.push(copy);
+      }
+      clean.accounts=accounts;
+    }
+    out.push(clean);
+  }
+  return out;
+}
+function validAmount(v){const s=plainNum(v).trim();return !s||(/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)&&Number.isFinite(Number(s)))}
+function currentForm(){const value=id=>plainNum($('#'+id)?$('#'+id).value:'');return {date:$('#date').value,places:value('places'),cash:value('cash'),cashOther:value('cashOther'),clearing:value('clearing'),rtgs:value('rtgs'),npsb:value('npsb'),agent:value('agent'),agentKatherpul:value('agentKatherpul'),agentMogra:value('agentMogra'),accounts:$$('.account').map(x=>{const a={category:x.querySelector('.acat').value,amount:plainNum(x.querySelector('.aamount').value)};const c=x.querySelector('.acount').value.replace(/[^0-9]/g,'');if(c)a.count=c;return a}).filter(x=>x.amount),updated:new Date().toISOString()}}
 /* What leaves on WhatsApp is the day's money in lakh and the places it came from.
    How many accounts were opened and what those accounts brought in stay inside
    the app — they are not part of the note, so a line an older, hand-edited
@@ -1585,46 +1612,13 @@ function dropOfficerLines(text){
   return String(text).split('\n').filter(l=>!OFFICER_MESSAGE_LINE.test(l)).join('\n').replace(/\n{3,}/g,'\n\n');
 }
 function message(r){
-  const accountCounts=accountsByType([r]);
-  const casa=accountCounts.Savings.count+accountCounts.Current.count;
-  const mtd=accountCounts.MTDR.count;
-  const scheme=accountCounts.DPS.count;
-  const accountTotal=casa+mtd+scheme;
-  const dt=new Date(r.date+'T12:00');
-  const reportDate=String(dt.getDate()).padStart(2,'0')+'.'+String(dt.getMonth()+1).padStart(2,'0')+'.'+dt.getFullYear();
-  const branch=settings.branch||'Tantar Branch';
-  return [
-    '*DAILY DEPOSIT MOBILIZATION & MARKETING REPORT*',
-    '',
-    'Attn: Head of Treasury',
-    '',
-    'Report Date: '+reportDate,
-    'Team: '+(settings.team||'Team-8')+' ('+(settings.zone||'Cumilla')+' Zone)',
-    'Reported Branch: '+branch,
-    '',
-    '*1. Team Information*',
-    'Total Team Members: '+String(num(settings.teamMembers)||15),
-    '------------------------------',
-    '',
-    '*2. Marketing Activities*',
-    'Total Places Visited: '+String(visits(r)),
-    '------------------------------',
-    '',
-    '*3. New Account Opening*',
-    'CASA: '+String(casa).padStart(2,'0'),
-    'MTD: '+String(mtd).padStart(2,'0'),
-    'Scheme: '+String(scheme).padStart(2,'0'),
-    'Total Accounts Opened: '+String(accountTotal).padStart(2,'0'),
-    '------------------------------',
-    '',
-    '*4. Deposit Mobilization*',
-    'Total Deposit Mobilized (BDT): '+money(total(r)),
-    '------------------------------',
-    '',
-    'Manager:',
-    'Regd. '+(settings.manager||'Harun Or Rashid'),
-    (settings.managerDesignation||'Manager')+', '+branch
-  ].join('\n');
+  // Both deposit placeholders use lakh: older hand-edited templates must not
+  // start sending the full Taka figure again.
+  const values={date:dateText(r.date),team:settings.team,zone:settings.zone,branches:settings.totalBranch,branch:settings.branch,visits:visits(r),deposit:lac(total(r)),depositLac:lac(total(r)),manager:settings.manager||'Harun Or Rashid',managerDesignation:settings.managerDesignation||'Manager'};
+  let text=dropOfficerLines(dropAccountLines(currentTemplate()));
+  Object.entries(values).forEach(([key,value])=>text=text.split('{{'+key+'}}').join(String(value)));
+  // Keeps older, manually customized templates in sync too.
+  return text.split('Tantar Branch').join(settings.branch);
 }
 function hasEntryData(r){return num(r.places)>0||total(r)>0||(r.accounts||[]).length>0}
 const WHATSAPP_RECIPIENT='8801992044229';
@@ -1678,7 +1672,7 @@ function bindEntry(){let f=$('#form');$$('#entrySteps .estep').forEach(b=>b.oncl
     }
     calcEntry();
   };f.onsubmit=e=>{e.preventDefault();saveRecord()}}
-function saveRecord(){let r=currentForm();if(!r.date)return toast('Please select a date');if(r.accounts.some(a=>num(a.amount)<0)||total(r)<0)return toast('Negative amounts are not allowed');let index=records.findIndex(x=>x.date===r.date);if(index>=0&&!confirm('Data already exists for this date. Update existing data?'))return;r.created=index>=0?records[index].created:new Date().toISOString();records[index>=0?index:records.length]=r;queueRecordChange(r.date,(index>=0?'UPDATE':'CREATE'),r);save();localStorage.removeItem(K+'draft');toast(index>=0?'Daily data updated successfully':'Daily data saved successfully');renderDashboard();calcEntry();openShareModal(r);window.open(whatsappLink(message(r)),'_blank')}
+function saveRecord(){let r=currentForm();if(!r.date)return toast('Please select a date');if(r.accounts.some(a=>num(a.amount)<0)||total(r)<0)return toast('Negative amounts are not allowed');const amountFields=['places','cash','cashOther','clearing','rtgs','npsb','agent','agentKatherpul','agentMogra'];if(amountFields.some(k=>!validAmount(r[k]))||r.accounts.some(a=>!validAmount(a.amount)))return toast('Invalid amount — correct the values');let index=records.findIndex(x=>x.date===r.date);if(index>=0&&!confirm('Data already exists for this date. Update existing data?'))return;r.created=index>=0?records[index].created:new Date().toISOString();records[index>=0?index:records.length]=r;queueRecordChange(r.date,(index>=0?'UPDATE':'CREATE'),r);save();localStorage.removeItem(K+'draft');toast(index>=0?'Daily data updated successfully':'Daily data saved successfully');renderDashboard();calcEntry()}
 function weekLabel(d){const w=weekRange(d);return dateText(w.start)+' – '+dateText(w.end)}
 let _histRange='7d';
 let _histMonth='all';
@@ -1833,7 +1827,7 @@ function periodAtEnd(type,ref){
   if(type==='monthly')return ref.slice(0,7)>=t.slice(0,7);
   return type==='weekly'?weekRange(ref).start>=weekRange(t).start:ref>=t;
 }
-/* One shared control strip for all three report views: view tabs, period kind
+/* One shared control strip for the daily, weekly and monthly report periods: view tabs, period kind
    and a prev/next period picker. Every choice applies at once \u2014 no Generate
    button to remember. */
 function repControls(view,type,ref){
@@ -2120,41 +2114,24 @@ function savePdf(lines,filename,layout){
       if(line&&pdfTextWidth(next,bold?'Helvetica-Bold':'Helvetica',size,0)>maxWidth){out.push(line);line=word}else line=next}
     if(line)out.push(line);return out.length?out:[''];
   };
-  const widths=[44,42,86,86,72,72,78,306],tableW=widths.reduce((a,b)=>a+b,0);
+  const widths=[48,48,92,92,76,76,84,270],tableW=widths.reduce((a,b)=>a+b,0);
   const xPos=[];let px=LEFT;widths.forEach(w=>{xPos.push(px);px+=w});
   const stamp=layout&&layout.stamp?layout.stamp:pdfStamp(),pages=[];
-  const firstTop=448,otherTop=520,bottom=42;
-  // Auto-pick compact typography so any full monthly report (up to 31 days) fits cleanly on 1 page
-  const presets=[
-    {headH:25,totH:24,font:7.0,acFont:6.9,lineH:9.0,pad:8,minH:20,baseY:13},
-    {headH:22,totH:20,font:6.6,acFont:6.5,lineH:8.0,pad:5.5,minH:15.5,baseY:10.5},
-    {headH:20,totH:18,font:6.2,acFont:6.1,lineH:7.1,pad:4,minH:13.2,baseY:9.0},
-    {headH:18,totH:16,font:5.8,acFont:5.7,lineH:6.5,pad:2.8,minH:11.2,baseY:7.8},
-    {headH:17,totH:15,font:5.4,acFont:5.3,lineH:6.0,pad:2.0,minH:9.8,baseY:6.8}
-  ];
-  let cfg=presets[0];
-  const calcRowH=(row,c)=>{
-    const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-12,c.acFont));
-    return Math.max(c.minH,accountLines.length*c.lineH+c.pad);
-  };
-  for(const p of presets){
-    const sumH=report.rows.reduce((s,row)=>s+calcRowH(row,p),0);
-    if(sumH<=firstTop-bottom-p.headH-p.totH-2){cfg=p;break;}
-    cfg=p;
+  let pageRows=[],pageIndex=0;
+  const firstTop=448,otherTop=520,bottom=42,headH=26;
+  function rowHeight(row){
+    const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
+    return Math.max(22,accountLines.length*9+10);
   }
-  const headH=cfg.headH,totH=cfg.totH;
-  function rowHeight(row){return calcRowH(row,cfg);}
   const baseRowsHeight=report.rows.reduce((sum,row)=>sum+rowHeight(row),0);
   const sparseExtra=report.rows.length>=1&&report.rows.length<=12
-    ?Math.max(0,Math.min(18,(firstTop-bottom-headH-totH-6-baseRowsHeight)/report.rows.length)):0;
+    ?Math.max(0,Math.min(18,(firstTop-bottom-headH-28-baseRowsHeight)/report.rows.length)):0;
   function packRows(){
-    const availFirst=firstTop-bottom-headH-totH-2;
-    if(baseRowsHeight<=availFirst){pages.push(report.rows.slice());return;}
-    let current=[],used=0,available=availFirst;
+    let current=[],used=0,available=firstTop-bottom-headH-25;
     report.rows.forEach(row=>{
-      const h=rowHeight(row);
-      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom-headH-totH-2}
-      current.push(row);used+=h;
+      const h=rowHeight(row)+(pages.length===0?sparseExtra:0);
+      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom-headH-25}
+      current.push(row);used+=rowHeight(row)+(pages.length===0?sparseExtra:0);
     });
     if(current.length||!pages.length)pages.push(current);
   }
@@ -2201,25 +2178,25 @@ function savePdf(lines,filename,layout){
     c+=rule(LEFT,y-headH,LEFT+tableW,y-headH,ACCENT,.7);
     y-=headH;
     rows.forEach((row,ri)=>{
-      const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-12,cfg.acFont));
-      const h=Math.max(cfg.minH,accountLines.length*cfg.lineH+cfg.pad)+(pi===0?sparseExtra:0);
+      const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
+      const h=Math.max(22,accountLines.length*9+10)+(pi===0?sparseExtra:0);
       if(ri%2===1)c+=rect(LEFT,y-h,tableW,h,ALT);
       const values=row.slice(0,7);
       values.forEach((v,i)=>{
-        const size=i===0?cfg.font+0.2:cfg.font,tw=pdfTextWidth(v,'Helvetica',size,0);
-        const tx=i===0?xPos[i]+6:xPos[i]+widths[i]-6-tw;
-        c+=text(tx,y-cfg.baseY,v,size,i===0,INK);
+        const size=i===0?7.2:7.0,tw=pdfTextWidth(v,'Helvetica',size,0);
+        const tx=i===0?xPos[i]+7:xPos[i]+widths[i]-7-tw;
+        c+=text(tx,y-14,v,size,i===0,INK);
       });
-      accountLines.forEach((v,j)=>c+=text(xPos[7]+6,y-cfg.baseY-j*cfg.lineH,v,cfg.acFont,false,INK));
+      accountLines.forEach((v,j)=>c+=text(xPos[7]+7,y-14-j*9,v,7.1,false,INK));
       c+=rule(LEFT,y-h,LEFT+tableW,y-h);
       y-=h;
     });
     if(pi===totalPages-1&&report.total.length){
-      const h=totH;c+=rect(LEFT,y-h,tableW,h,PALE);
+      const h=25;c+=rect(LEFT,y-h,tableW,h,PALE);
       report.total.forEach((v,i)=>{
-        const size=cfg.font+0.1,tw=pdfTextWidth(v,'Helvetica-Bold',size,0);
-        const tx=i===0?xPos[i]+6:xPos[i]+widths[i]-6-tw;
-        c+=text(tx,y-Math.max(10,h*0.64),v,size,true,BLUE);
+        const size=7.1,tw=pdfTextWidth(v,'Helvetica-Bold',size,0);
+        const tx=i===0?xPos[i]+7:xPos[i]+widths[i]-7-tw;
+        c+=text(tx,y-16,v,size,true,BLUE);
       });
       c+=rule(LEFT,y-h,LEFT+tableW,y-h,ACCENT,.9);y-=h;
     }
@@ -2454,8 +2431,23 @@ function previewPDF(lines,filename,title,layout){
   _pdfPending={lines,filename,layout:layout||null};
   const report=parseStatementForPdf(lines),stamp=pdfStamp();
   _pdfPending.layout=_pdfPending.layout?Object.assign({},_pdfPending.layout,{stamp}):null;
-  // Keep monthly report preview on 1 single page (matching the auto-fitted PDF)
-  const chunks=[report.rows.slice()];
+  const chunks=[];let current=[],used=0,available=448-42-26-25;
+  const previewRowHeight=row=>{
+    let count=0;
+    (row[7]||[]).forEach(value=>{
+      const words=String(value||'').split(/\s+/).filter(Boolean);let line='';
+      words.forEach(word=>{const next=line?line+' '+word:word;
+        if(line&&pdfTextWidth(next,'Helvetica',7.1,0)>256){count++;line=word}else line=next});
+      if(line)count++;
+    });
+    return Math.max(22,count*9+10);
+  };
+  report.rows.forEach(row=>{
+    const h=previewRowHeight(row);
+    if(current.length&&used+h>available){chunks.push(current);current=[];used=0;available=520-42-26-25}
+    current.push(row);used+=h;
+  });
+  if(current.length||!chunks.length)chunks.push(current);
   $('#pdfPreviewTitle').textContent=title||'Report Preview';
   $('#pdfPreviewMeta').textContent=filename+' · '+chunks.length+' page'+(chunks.length>1?'s':'')+' · '+report.rows.length+' dates';
   const cards=[['TOTAL DEPOSIT','Tk '+report.summary.deposit],['PLACES VISITED',report.summary.places],
@@ -2594,8 +2586,42 @@ function renderSettings(){
   bind('clear',()=>protectedAction(()=>{if(!confirm('Permanently clear all active records?'))return;if(!confirmWithDeletePin())return;const now=new Date().toISOString(),cleared=records.slice();cleared.forEach(r=>trash.push({...r,deleted:now}));records=[];cleared.forEach(r=>queueRecordDelete(r.date));save();renderSettings();renderDashboard();toast('All data cleared')}));
 }
 function applySettings(){settings.branch=$('#sBranch').value.trim()||'Tantar Branch';settings.zone=$('#sZone').value.trim()||'Cumilla';settings.team=$('#sTeam').value.trim()||'Team-8';settings.teamMembers=num($('#sTeamMembers').value);settings.totalBranch=num($('#sBranches').value)||21;settings.manager=$('#sManager').value.trim()||'Harun Or Rashid';settings.managerDesignation=$('#sManagerDesignation').value.trim()||'Manager';settings.target=num($('#sTarget').value);settings.autoLock=settings.autoLock||0;settings.template=$('#sTemplate').value.trim()||treasuryTemplate;const dp=$('#sDeletePin')?$('#sDeletePin').value.replace(/[^0-9]/g,''):'';if(dp.length>=4)settings.deletePin=dp;settings.settingsUpdatedAt=new Date().toISOString();queueSettingsChange();save();renderDashboard();toast('Settings saved')}
-function backup(){let data={app:'Branch Marketing Report',created:new Date().toISOString(),records,trash,settings};let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='BranchMarketingReport_Backup_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';a.click();settings.lastBackup=dateDMY(today());save();toast('Backup downloaded')}
-function restore(e){let f=e.target.files[0];if(!f)return;let rd=new FileReader();rd.onload=()=>{try{let d=JSON.parse(rd.result);if(!Array.isArray(d.records))throw 0;let overlap=d.records.filter(x=>records.some(r=>r.date===x.date)).length;if(!confirm(`Backup has ${d.records.length} records (${overlap} duplicate dates). OK = Merge, Cancel = stop.`))return;d.records.forEach(x=>{let i=records.findIndex(r=>r.date===x.date);if(i<0){records.push(x);queueRecordChange(x.date,'CREATE',x)}});save();toast('Backup merged successfully');renderSettings();renderDashboard()}catch{toast('Invalid backup file')}};rd.readAsText(f)}
+function backup(){
+  const data={app:'Branch Marketing Report',created:new Date().toISOString(),records,trash,settings};
+  const a=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.href=url;a.download='BranchMarketingReport_Backup_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+  try{a.click()}finally{setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(e){}},60000)}
+  settings.lastBackup=dateDMY(today());save();toast('Backup downloaded');
+}
+function restore(e){
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const d=JSON.parse(rd.result);
+      if(!d||typeof d!=='object'||Array.isArray(d))throw 0;
+      const incomingRecords=readBackupRows(d.records),incomingTrash=readBackupRows(d.trash||[]);
+      if(!incomingRecords||!incomingTrash)throw 0;
+      if(d.settings!==undefined&&(!d.settings||typeof d.settings!=='object'||Array.isArray(d.settings)))throw 0;
+      const overlap=incomingRecords.filter(x=>records.some(r=>r.date===x.date)).length;
+      if(!confirm(`Backup has ${incomingRecords.length} records (${overlap} duplicate dates), ${incomingTrash.length} deleted rows and settings. OK = merge newest data, Cancel = stop.`))return;
+      const beforeRecords=rowsByDate(records);
+      const split=splitLiveAndDeleted(unionRows(records,incomingRecords),unionRows(trash,incomingTrash));
+      incomingRecords.forEach(r=>{const kept=split.live.find(x=>x.date===r.date);if(kept===r)queueRecordChange(r.date,beforeRecords.has(r.date)?'UPDATE':'CREATE',r)});
+      incomingTrash.forEach(t=>{const kept=split.dead.find(x=>x.date===t.date);if(kept===t)queueRecordDelete(t.date)});
+      const incomingSettings=d.settings||{},incomingAt=String(incomingSettings.settingsUpdatedAt||''),localAt=String(settings.settingsUpdatedAt||'');
+      const hasSharedSettings=SHARED_SETTING_KEYS.some(k=>incomingSettings[k]!==undefined);
+      if(hasSharedSettings&&incomingAt>=localAt){
+        SHARED_SETTING_KEYS.forEach(k=>{if(incomingSettings[k]!==undefined)settings[k]=incomingSettings[k]});
+        settings.settingsUpdatedAt=incomingAt||new Date().toISOString();queueSettingsChange();
+      }
+      records=split.live;trash=split.dead;
+      save();toast('Backup merged successfully');renderSettings();renderDashboard();renderHistory();
+    }catch{toast('Invalid backup file')}
+  };
+  rd.readAsText(f);
+}
 function showTrash(){let text=trash.map(r=>`${dateDMY(r.date)} · ৳ ${money(total(r))}`).join('\n')||'Trash is empty.';if(!trash.length)return alert(text);let raw=prompt(text+'\n\nEnter a date (DD/MM/YYYY) to restore, or Cancel.');if(raw){let d=parseAnyDate(raw);let i=trash.findIndex(r=>r.date===d);if(i<0)return toast('Date not found');let r=trash.splice(i,1)[0];delete r.deleted;records=records.filter(x=>x.date!==r.date);records.push(r);queueRecordChange(r.date,'UPDATE',r);save();toast('Record restored');renderSettings()}}
 /* ---------- deletion PIN (default 11235) ----------
    A day, or the whole report, is not deleted on one tap. The first PIN entry
@@ -2606,12 +2632,12 @@ function showTrash(){let text=trash.map(r=>`${dateDMY(r.date)} · ৳ ${money(to
 function deletePin(){return String(settings.deletePin||'11235')}
 function confirmWithDeletePin(){
   let first=null,second=null;
-  try{first=prompt('Enter Delete PIN:');}catch(e){first=null}
+  try{first=prompt('ডিলিট করতে PIN দিন:');}catch(e){first=null}
   if(first===null)return false;
-  if(String(first).trim()!==deletePin()){toast('Incorrect PIN — nothing was deleted');return false}
-  try{second=prompt('Re-enter Delete PIN to confirm:');}catch(e){second=null}
+  if(String(first).trim()!==deletePin()){toast('ভুল PIN — কিছু ডিলিট হয়নি');return false}
+  try{second=prompt('নিশ্চিত করতে আবার PIN দিন:');}catch(e){second=null}
   if(second===null)return false;
-  if(String(second).trim()!==deletePin()){toast('PIN did not match — nothing was deleted');return false}
+  if(String(second).trim()!==deletePin()){toast('দ্বিতীয় PIN মেলেনি — কিছু ডিলিট হয়নি');return false}
   return true;
 }
 function protectedAction(fn){if(!getPin())return fn();askPin(fn)}function setPin(){let a=prompt('Set a 4-digit PIN');if(!/^\d{4}$/.test(a||''))return toast('PIN must be exactly 4 digits');let b=prompt('Confirm PIN');if(a!==b)return toast('PIN did not match');setPinValue(a);toast('PIN enabled');renderSettings()}function askPin(ok){$('#pinModal').classList.add('show');$('#pinInput').value='';$('#pinConfirm').onclick=()=>{if($('#pinInput').value===getPin()){$('#pinModal').classList.remove('show');ok()}else toast('Incorrect PIN')}}function lock(){if(!getPin())return;locked=true;$('#pinTitle').textContent='App Locked';$('#pinModal').classList.add('show');$('#pinInput').value='';$('#pinConfirm').onclick=()=>{if($('#pinInput').value===getPin()){locked=false;$('#pinModal').classList.remove('show');resetLock()}else toast('Incorrect PIN')}}function resetLock(){clearTimeout(activity);if(getPin()&&num(settings.autoLock)>0)activity=setTimeout(lock,num(settings.autoLock)*60000)}document.addEventListener('click',resetLock);document.addEventListener('input',resetLock);
@@ -2901,7 +2927,7 @@ function noteRequest(){
    POST -> {settings, records, trash, version, force} -> new state, 409 on stale version */
 function emptyCloudState(){return {settings:{},records:[],trash:[],version:0,updatedAt:null}}
 function stripDeviceOnly(s){
-  const skip=(SYNC_CONFIG.DEVICE_ONLY_SETTING_KEYS||[]).concat(SYNC_CONFIG.RETIRED_SYNC_SETTING_KEYS||RETIRED_SYNC_SETTING_KEYS||[]);
+  const skip=(SYNC_CONFIG.DEVICE_ONLY_SETTING_KEYS||[]).concat(SYNC_CONFIG.RETIRED_SYNC_SETTING_KEYS||[]);
   const o={};
   Object.keys(s||{}).forEach(k=>{if(skip.indexOf(k)>=0)return;o[k]=s[k]});
   return o;

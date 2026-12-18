@@ -133,7 +133,7 @@ function bootApp({
   /* Hold automatic uploads so a test can drive syncNow() itself. Not a setting. */
   holdUpload = false,
   /* Where the app shell is served from (default: a host that has the API). */
-  url = "https://example.test/",
+  url = "https://fsib.netlify.app/",
   /* Extra localStorage keys to seed before the app boots. */
   storage = null,
   /* Pin the day the app believes it is, for a test that reads the current month. */
@@ -204,7 +204,7 @@ function bootApp({
         }
         // the app calls "/api/sync" relative, or an absolute URL when the shell
         // is served from a static host; Node's Request needs it absolute either way
-        const absolute = /^https?:/.test(url) ? url : "https://example.test" + url;
+        const absolute = /^https?:/.test(url) ? url : new URL(url, window.location.href).href;
         const req = new Request(absolute, init || {});
         const body = init && typeof init.body === "string" ? JSON.parse(init.body) : null;
         requests.push({ method: req.method, body, live: isLive, url, headers: Object.fromEntries(req.headers.entries()) });
@@ -350,40 +350,38 @@ test("a lost race (409) re-merges and retries without losing either device's day
   assert.deepEqual(errors, []);
 });
 
-test("every settings section is closed until it is tapped", async () => {
+test("every settings section is reachable from the redesigned menu", async () => {
   const { window, errors } = bootApp({
     records: [day("2026-09-22", "1000000", "2026-09-22T09:00:00.000Z")]
   });
   assert.ok(await waitUntil(() => typeof window.nav === "function"));
   window.nav("settings");
   const doc = window.document;
-  const cards = [...doc.querySelectorAll("#settings > details.settings-card")];
-  assert.equal(cards.length, 4, "profile, template, security, backup");
-  assert.deepEqual(cards.map((c) => c.open), [false, false, false, false],
-    "nothing is open on arrival — the page stays short");
+  const rows = [...doc.querySelectorAll("#settings .v3-menu-row[data-sv]")];
+  assert.deepEqual(rows.map((row) => row.dataset.sv),
+    ["branch", "target", "template", "security", "backup"],
+    "the redesigned menu keeps every settings section reachable");
 
-  /* A closed section still says what is inside it. */
-  const heads = cards.map((c) => c.querySelector("summary").textContent.replace(/\s+/g, " ").trim());
-  assert.match(heads[0], /Branch profile/);
-  assert.match(heads[0], /Tantar Branch/);
-  assert.match(heads[1], /WhatsApp template/);
-  assert.match(heads[3], /1 record/);
+  const openSection = (view, selector) => {
+    const row = doc.querySelector(`#settings .v3-menu-row[data-sv="${view}"]`);
+    assert.ok(row, `${view} has a menu row`);
+    row.click();
+    assert.ok(doc.querySelector(selector), `${view} opens its editor`);
+    const back = doc.querySelector("#svBack");
+    assert.ok(back, `${view} has a way back to the menu`);
+    back.click();
+  };
+  openSection("branch", "#sBranch");
+  openSection("target", "#sTarget");
+  openSection("template", "#sTemplate");
+  openSection("security", "#sDeletePin");
+  openSection("backup", "#backup");
 
-  /* Tap to open, tap again to close — one section at a time stays open. */
-  cards[1].querySelector("summary").click();
-  assert.deepEqual(cards.map((c) => c.open), [false, true, false, false]);
-  assert.ok(doc.querySelector("#sTemplate"), "the template is there, just hidden until asked for");
-  cards[3].querySelector("summary").click();
-  assert.deepEqual(cards.map((c) => c.open), [false, true, false, true],
-    "opening another section does not close the one already open");
-  cards[1].querySelector("summary").click();
-  assert.deepEqual(cards.map((c) => c.open), [false, false, false, true]);
-
-  /* The Save button is never inside a section: it is always reachable. */
-  assert.equal(doc.querySelector("#saveSettings").closest("details"), null);
+  assert.equal(doc.querySelector("#sCloudVersion"), null);
+  assert.equal(doc.querySelector("#sAutoSync"), null);
+  assert.equal(doc.querySelector("#sRealtime"), null);
   assert.deepEqual(errors, []);
 });
-
 test("the PIN stays on the device and never reaches the blob", async () => {
   const { window, blob, errors } = bootApp({
     records: [day("2026-09-01", "5000", "2026-09-01T09:00:00.000Z")],
@@ -404,8 +402,7 @@ test("the PIN stays on the device and never reaches the blob", async () => {
 });
 
 test("the dashboard renders the synced numbers", async () => {
-  /* A day that opened accounts, so the deposit column can be checked against the
-     day's own deposit alone — account opening money is never added to it. */
+  /* Account opening money is separate from the day's official deposit. */
   const withAccounts = {
     ...day("2026-09-16", "100000", "2026-09-16T09:00:00.000Z"),
     accounts: [
@@ -419,38 +416,32 @@ test("the dashboard renders the synced numbers", async () => {
       day("2026-09-14", "2400000", "2026-09-14T09:00:00.000Z"),
       withAccounts
     ],
-    /* The month and 30-day strips below read the current month, so the day is
-       pinned inside those fixtures — see tests/clock.mjs. */
     now: FIXTURE_DAY
   });
   assert.ok(await waitUntil(() => typeof window.renderDashboard === "function"));
   window.renderDashboard();
-  /* The dashboard is the four periods the branch reads at a glance, each with
-     the accounts opened and the deposit collected in it. */
-  assert.equal(window.document.querySelector("#dashDeposit .sectiontitle").textContent, "Deposit Collection");
-  assert.equal(window.document.querySelector("#dashAccounts .sectiontitle").textContent, "Accounts Opening");
-  for (const card of ["#dashDeposit", "#dashAccounts"]) {
-    const periods = [...window.document.querySelectorAll(`${card} .prow[data-period]`)].map((r) => r.dataset.period);
-    assert.deepEqual(periods, ["today", "week", "month", "30d"]);
-  }
-  const cell = (key, cls) => window.document.querySelector(`#dashDeposit .prow[data-period="${key}"] .${cls}`).textContent.replace(/\s+/g, " ").trim();
-  /* Accounts Opening is its own card: the count plus the A/C deposit money. */
-  const acctCount = (key) => window.document.querySelector(`#dashAccounts .prow[data-period="${key}"] .pacct`).textContent.trim();
-  const acctMoney = (key) => window.document.querySelector(`#dashAccounts [data-acdep="${key}"]`).textContent.replace(/\s+/g, " ").trim();
-  assert.equal(acctCount("today"), "0", "nothing saved today");
-  assert.match(acctMoney("today"), /৳ 0/, "no account money today");
-  assert.match(cell("today", "pdep"), /৳ 0/, "no deposit today");
-  assert.match(cell("month", "pdep"), /25,05,000/, "this month totals every day's own deposit");
-  assert.doesNotMatch(cell("month", "pdep"), /25,35,000/, "the ৳ 30,000 of account opening money is not added");
-  assert.match(cell("30d", "pdep"), /25,05,000/, "the last 30 days include every day, account money excluded");
-  assert.equal(acctCount("month"), "2", "the two accounts opened this month are counted");
-  assert.match(acctMoney("month"), /৳ 30,000/, "…and how much money they brought in");
-  assert.match(acctMoney("30d"), /৳ 30,000/, "the last 30 days show the same account money");
-  assert.match(window.document.querySelector("#dashboard .pnote").textContent, /never added/,
-    "the card says account opening money stays out of Total Deposit");
+  const doc = window.document;
+  const card = (key) => doc.querySelector(`#dashboard .pd-card[data-dsel="${key}"]`);
+  const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+  assert.deepEqual([...doc.querySelectorAll("#dashboard .pd-card")].map((c) => c.dataset.dsel),
+    ["latest", "week", "month", "d30"]);
+
+  assert.match(text(card("latest")), /1,00,000/);
+  assert.match(text(card("latest")), /A\/C 2/);
+  assert.match(text(card("week")), /৳\s*0/);
+  assert.match(text(card("month")), /25,05,000/,
+    "this month totals the days' own deposits, not account opening money");
+  assert.doesNotMatch(text(card("month")), /25,35,000/);
+  assert.match(text(card("month")), /A\/C 2/);
+  assert.match(text(card("d30")), /25,05,000/);
+
+  /* Selecting a period updates both the mix and the account-opening flow. */
+  card("month").click();
+  assert.match(text(doc.querySelector(".pd-split-head strong")), /A\/C Dep ৳ 30,000/);
+  assert.match(text(doc.querySelector("#acSparkHeadVal")), /2 A\/C · ৳ 30,000/);
+  assert.match(text(doc.querySelector("#sparkHeadVal")), /25,05,000/);
   assert.deepEqual(errors, []);
 });
-
 test("the settings page has no sync section or sync controls", async () => {
   const { window, errors } = bootApp({
     records: [day("2026-09-01", "5000", "2026-09-01T09:00:00.000Z")]
@@ -470,57 +461,51 @@ test("the settings page has no sync section or sync controls", async () => {
   /* The share-link box was retired with the old sync panel, but the read-only
      cloud link it used to copy still exists. */
   assert.equal(window.document.querySelector("#sPublicLink"), null);
-  assert.equal(window.publicViewUrl(), "https://example.test/?view=1");
+  assert.equal(window.publicViewUrl(), "https://fsib.netlify.app/?view=1");
   assert.deepEqual(errors, []);
 });
 
-test("the Save button sits under everything it saves, and it saves all of it", async () => {
+test("the redesigned settings save every shared field and the live template", async () => {
   const { window, errors } = bootApp({ records: [] });
   assert.ok(await waitUntil(() => typeof window.nav === "function"));
   window.nav("settings");
   const doc = window.document;
+  doc.querySelector('#settings .v3-menu-row[data-sv="branch"]').click();
   const save = doc.querySelector("#saveSettings");
-  assert.ok(save, "there is a Save button");
-  /* It used to live inside the Branch profile card, above the monthly target
-     and the WhatsApp template — two things it also writes. */
-  /* el is followed by the button: the button sits below everything it writes. */
-  const after = (el) => Boolean(el.compareDocumentPosition(save) & window.Node.DOCUMENT_POSITION_FOLLOWING);
-  assert.equal(after(doc.querySelector("#sTarget")), true, "the button comes after the monthly target");
-  assert.equal(after(doc.querySelector("#sTemplate")), true, "the button comes after the WhatsApp template");
-  assert.equal(save.closest(".settings-card"), null, "it is not buried inside one section");
-
-  /* The profile fields are grouped, not one long unbroken list of inputs. */
-  const profileCard = doc.querySelectorAll("#settings .settings-card")[0];
-  const groups = [...profileCard.querySelectorAll(".settings-group")].map((g) => g.textContent.trim());
-  assert.deepEqual(groups, ["Branch", "Manager", "Monthly target"]);
-
-  /* The deletion PIN lives with App security, and the same Save button writes it. */
-  const securityCard = doc.querySelector("#settings .security-card");
-  assert.ok(securityCard.querySelector("#sDeletePin"), "the deletion PIN is editable");
-  assert.equal(after(securityCard.querySelector("#sDeletePin")), true);
-  const profile = doc.querySelectorAll("#settings .settings-card")[0];
+  assert.ok(save, "the branch editor has a Save button");
+  assert.ok(save.closest(".v3-form-card"), "the button belongs to the editor it saves");
+  const profile = doc.querySelector("#settings .v3-form-card");
   assert.deepEqual(
-    [...profile.querySelectorAll("input")].map((i) => i.id),
-    ["sBranch", "sZone", "sTeam", "sBranches", "sManager", "sManagerDesignation", "sTarget"],
-    "the profile card holds every profile field, the target included"
+    [...profile.querySelectorAll("input")].filter((input) => !["sTarget", "sDeletePin"].includes(input.id)).map((input) => input.id),
+    ["sBranch", "sZone", "sTeam", "sTeamMembers", "sBranches", "sManager", "sManagerDesignation"],
+    "the profile editor holds every shared profile field"
   );
-  assert.equal(profile.querySelector("#sBranch").closest(".formgroup").classList.contains("wide"), true,
-    "the long branch name spans the row, the short fields pair up");
+  assert.ok(doc.querySelector("#sTarget"), "the target is retained while editing the profile");
+  assert.ok(doc.querySelector("#sTemplate"), "the template is retained while editing the profile");
+  assert.ok(doc.querySelector("#sDeletePin"), "the device PIN remains device-only");
 
   doc.querySelector("#sBranch").value = "Cumilla Branch";
+  doc.querySelector("#sTeamMembers").value = "18";
   doc.querySelector("#sTarget").value = "5000000";
-  doc.querySelector("#sTemplate").value = "TODAY {{date}} {{visits}} {{deposit}} {{depositLac}}";
   save.click();
   assert.equal(window.eval("settings.branch"), "Cumilla Branch");
+  assert.equal(window.eval("settings.teamMembers"), 18);
   assert.equal(window.eval("settings.target"), 5000000);
+
+  doc.querySelector('#settings .v3-menu-row[data-sv="template"]').click();
+  doc.querySelector("#sTemplate").value = "TODAY {{date}} {{visits}} {{deposit}} {{depositLac}}";
+  doc.querySelector("#saveSettings").click();
   assert.equal(window.eval("settings.template"), "TODAY {{date}} {{visits}} {{deposit}} {{depositLac}}",
-    "the WhatsApp template box is not dead");
+    "the WhatsApp template box is live");
   assert.match(window.eval("message({ date: '2026-09-21', places: '4', cash: '1250000', officers: [], accounts: [] })"),
     /TODAY 21 September 2026 4 12.50 Lac 12.50 Lac/,
     "the deposit goes out in lakh no matter which placeholder the template uses");
+
+  doc.querySelector('#settings .v3-menu-row[data-sv="security"]').click();
+  assert.ok(doc.querySelector("#sDeletePin"), "the deletion PIN is editable in Security");
+  assert.ok(doc.querySelector("#setPin"), "the app PIN control is available");
   assert.deepEqual(errors, []);
 });
-
 test("there is no sync status button; an online sync paints the top bar green", async () => {
   const { window, errors } = bootApp({ holdUpload: true });
   assert.ok(await waitUntil(() => typeof window.updateSyncUI === "function"));
@@ -757,6 +742,20 @@ test("a shell on GitHub Pages talks to the cloud on Netlify, not to itself", asy
   assert.deepEqual(errors, []);
 });
 
+test("a standalone static copy uses the existing Netlify database", async () => {
+  const { window, requests, errors } = bootApp({ url: "https://standalone.example/fsib/" });
+  assert.ok(await waitUntil(() => typeof window.liveInfo === "function"));
+  assert.ok(await waitUntil(() => requests.length > 0, 5000), "the standalone shell never called the cloud");
+  assert.equal(window.eval("CLOUD_ORIGIN"), "https://fsib.netlify.app");
+  const targets = [...new Set(requests.map((r) => r.url.split("?")[0]))];
+  assert.deepEqual(
+    targets.sort(),
+    ["https://fsib.netlify.app/api/live", "https://fsib.netlify.app/api/sync"],
+    "an arbitrary static host must use the existing Netlify API, not a new local database"
+  );
+  assert.deepEqual(errors, []);
+});
+
 test("?api=<origin> moves the cloud, and the choice is remembered", async () => {
   const { window, requests } = bootApp({ url: "https://ajfrinch-ctrl.github.io/fsib/?api=https://cloud.example" });
   assert.ok(await waitUntil(() => typeof window.liveInfo === "function"));
@@ -933,7 +932,7 @@ test("opening the app with ?token=… stores the token on the device and keeps i
   const backend = makeBackend(null);
   const { window, requests } = bootApp({
     backend,
-    url: "https://example.test/?token=fresh-token",
+    url: "https://fsib.netlify.app/?token=fresh-token",
     holdUpload: true
   });
   assert.ok(await waitUntil(() => typeof window.syncNow === "function"));
