@@ -1,0 +1,98 @@
+# GitHub → Netlify Automatic Deployment — অডিট রিপোর্ট
+
+**তারিখ:** ۱۸ ডিসেম্বর ২০২৬
+**Branch:** `arena/e80259b0-fsib` (base: `main` @ `15ab57e52dcbfb8235f3a8dcf0d484e1d92307ab`)
+**পদ্ধতি:** read-only অডিট (GitHub API, repo source, live site fetch) + local build/typecheck/test + local dev-server দিয়ে `/api/sync` ও `/api/live` HTTP test। Production ডেটাবেসে কোনো destructive test করা হয়নি।
+
+---
+
+## ১. GitHub-side (confirmation)
+
+| item | result |
+| --- | --- |
+| Default branch | **main** ✅ |
+| main HEAD | `15ab57e52dcbfb8235f3a8dcf0d484e1d92307ab` — "Add files via upload", pushed **2026-12-18T13:38:27Z** ✅ |
+| Repo reachable / pushes work | ✅ GitHub Pages (`ajfrinch-ctrl.github.io/fsib/service-worker.js`) already serves the **new** main: cache `fsib-branch-marketing-v13` ✅ |
+| `.github/workflows` | none — by design; deployment relies on Netlify's own Git integration, not Actions ✅ |
+| Open PRs | only #21 (dependabot, unrelated) — no conflict ✅ |
+| Branch protection / webhooks | token 403 → **NOT VERIFIED** from here |
+
+## ২. Repo build config (all present & locally validated)
+
+| item | result |
+| --- | --- |
+| `netlify.toml` | ✅ `command = "npm run build"`, `publish = "public"`, `functions = "netlify/functions"`, `node_bundler = "esbuild"`, headers for `/api/*`, `/api/live`, `/service-worker.js`, `/index.html` |
+| `package.json` | ✅ build script present; only dep `@netlify/blobs` (needed by functions) |
+| `build.mjs` | ✅ denylist-based copy → local `npm run build` publishes exactly 9 entries: `.well-known, README.md, _headers, _redirects, assetlinks.json, icons, index.html, manifest.json, service-worker.js`. `src/`, `server/`, `tests/`, `netlify/`, `netlify.toml`, `AUDIT.md`, `fsib-fix.zip`, `node_modules` — **none ship** ✅ |
+| `_redirects` / `_headers` | ✅ copied into `public/` by the build; assetlinks 200 redirect works on prod ✅ |
+| `service-worker.js` | ✅ network-first shell, `/api/` never cached, cache `v13` |
+| `manifest.json` / icons | ✅ relative `./` paths — work on both Netlify (root) and GitHub Pages (`/fsib/`) ✅ |
+| API base path | `/api/sync`, `/api/live` are absolute — correct for Netlify root; the app shell maps GitHub Pages/file:// hosts to `https://fsib.netlify.app` cross-origin (`STATIC_HOST_API`) ✅ (functions answer CORS) |
+| `tsc --noEmit` | ✅ clean |
+| `npm test` | ⚠️ **94 pass / 14 fail of 108** — see §৫ |
+
+## ৩. Live-site comparison (the actual problem, proven)
+
+| URL | service-worker cache served | meaning |
+| --- | --- | --- |
+| `ajfrinch-ctrl.github.io/fsib/` | **v13** = current `main` ✅ | GitHub + Pages fully in sync |
+| `fsib.netlify.app/` (production) | **v12** ❌ | production is an **older** build |
+| `main--fsib.netlify.app/` (branch deploy of main) | **v12** ❌ | Netlify **never built** `15ab57e` |
+| `fsib.netlify.app/.well-known/assetlinks.json` | 200 JSON ✅ | `_redirects` works |
+| `fsib.netlify.app/manifest.json` | 200 ✅ | |
+| `fsib.netlify.app/netlify.toml` | not served ✅ | repo internals not exposed |
+| `fsib.netlify.app/api/sync`, `/api/live` | **NOT TESTED** (page fetcher could not read function responses) | must be checked in a browser/curl by the user |
+| `deploy-preview-21--fsib.netlify.app` | exists but behind Netlify team protection ("site is private") | previews are access-controlled |
+
+**Root cause (confirmed):** the push of `15ab57e` to `main` today did **not trigger any Netlify build** — not even the `main--` branch deploy. So the blocker is on the **Netlify site side**, not in the repo: most likely the site's Git integration / production branch, auto-deploy or publishing being off, **or the "Skipped due to account credit usage exceeded" blocker** named earlier. `api.netlify.com` is unreachable from this sandbox and no Netlify token is available here, so these dashboard items are **NOT VERIFIED** and must be checked by the user (exact checklist in §৬).
+
+## ৪. Local API endpoint tests (production handler code, throwaway local state)
+
+| test | result |
+| --- | --- |
+| `GET /api/sync` (empty) | 200 `{ok:true, empty:true, version:0}` ✅ |
+| `POST /api/sync {force:true, records:[…]}` | **201**, `version:1` ✅ (local file only — production untouched) |
+| `GET /api/sync` after write | record present, normalized ✅ |
+| `POST` with stale version | **409 version-conflict** ✅ (lost-update guard) |
+| `POST` without version/force | 400 version-required ✅ |
+| `GET /api/live?version=0&wait=1` after write | 200 `{changed:true, version:1}` ✅ |
+| `GET /api/live?version=1&wait=2` | **304 after ~2.0 s** ✅ long-poll works |
+| write without token when `FSIB_WRITE_TOKEN` unset | allowed ✅ backward compatible |
+| unit/integration suites `cloud-api`, `live`, `live-e2e`, `store` | 55/55 pass ✅ |
+
+## ৫. Data layer (Firebase checklist → current architecture)
+
+There is **no Firebase code anywhere** in the repo (grep = 0 hits). The current cloud backend is **Netlify Blobs** (store `fsib-app`, key `state`, strong consistency) behind `/api/sync` + `/api/live`; local layer is **IndexedDB + localStorage (`bmr_v1_*`)**; backup/restore = JSON download/upload; PIN and write-token are device-only and never synced. Supabase/Vercel hold **no** FSIB project (checked via connectors) — nothing was migrated, no rules changed, no data deleted, no destructive test run.
+
+⚠️ **Pre-existing code-state issue on `main` (needs a user decision, NOT changed):** the single squashed commit `15ab57e` mixed file versions — `index.html` does not match the test suite (14 UI/PDF tests fail; one service-worker test still expects cache `v11` while the file is `v13`). `npm run build` still succeeds (build doesn't run tests), so this does **not** block Netlify builds, but the canonical app version should be confirmed before further deploys. No design/feature file was touched in this branch.
+
+## ৬. What the user must verify in the Netlify dashboard (cannot be checked from this sandbox)
+
+Site **fsib** (`5bc0f067-1a2f-4ec1-945d-614c4f886484`), app.netlify.com:
+
+1. **Site settings → Build & deploy → Continuous deployment**: GitHub provider, repo `ajfrinch-ctrl/fsib`, connection active; **Production branch = `main`**; **Auto publishing = ON** (not paused).
+2. **Deploys tab**: is there a build for `15ab57e`? If it says *Skipped due to account credit usage exceeded* → check **Team → Billing/Usage**: current credit usage, remaining, limit, reset date. Fixing billing/credit is a user action — no purchase/upgrade was made from here.
+3. **Blobs** enabled for the site (functions use `@netlify/blobs`).
+4. **Environment variables** (optional): `FSIB_WRITE_TOKEN` (write gate), `FSIB_LIVE_MAX_WAIT_MS`, `FSIB_LIVE_POLL_MS` (defaults 8 s / 2 s are safe on a 10 s function timeout).
+5. **Domain**: `fsib.netlify.app` points at the latest **Ready** production deploy; compare its commit SHA with `15ab57e…`.
+6. After fixing the above, either push an empty commit to `main` or press **Trigger deploy → Deploy latest branch commit** once (a single retry, not a loop, to avoid wasting credit).
+
+## ৭. Changes in this branch
+
+| file | change |
+| --- | --- |
+| `DEPLOYMENT_AUDIT.md` | this report (new) |
+| `build.mjs` | added `DEPLOYMENT_AUDIT.md` to the publish denylist so docs never ship to the site (same pattern as `AUDIT.md`) |
+
+No design, feature, Firebase/Supabase config, API endpoint, dependency, or data file was changed.
+
+## ৮. Result summary
+
+- GitHub repo/default branch/HEAD/Pages: **PASS**
+- Repo build config (`netlify.toml`, build, publish dir, functions, redirects, headers, SW): **PASS** (local build + typecheck)
+- Netlify built latest `main`: **FAIL — not deployed** (prod & `main--` both serve older `v12`)
+- Netlify dashboard connection / production branch / auto-publish / credit: **NOT VERIFIED — user action required (§৬)**
+- `/api/sync`, `/api/live` functionality: **PASS locally** (production: NOT TESTED from here)
+- Data integrity (Blobs/IndexedDB/localStorage/backup): **unchanged, no destructive ops**; production data read: NOT TESTED
+- Local test suite: **94/108 pass, 14 pre-existing failures** (mixed upload on `main`) — reported, not silently "fixed"
+- Automatic-deployment end-to-end test: **NOT POSSIBLE until the Netlify-side blocker in §৬ is cleared** — pushing this branch is the safe trigger; production must not be touched without approval.

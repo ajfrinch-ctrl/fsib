@@ -12,6 +12,7 @@ const SKIP = new Set([
   ".smoke",
   ".tmp",
   "AUDIT.md",
+  "DEPLOYMENT_AUDIT.md",
   "fsib-fix.zip",
   "build.mjs",
   "dev-server.mjs",
