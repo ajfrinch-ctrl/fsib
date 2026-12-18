@@ -997,7 +997,8 @@ function buildSparkSvg(vals,labels,todayIdx){
 }
 
 function renderDashboard(){
-  const t=today();  const p2=n=>String(n).padStart(2,'0');
+  const t=today();
+  const p2=n=>String(n).padStart(2,'0');
   const dayOf=d=>new Date(d+'T12:00');
   const shift=(d,n)=>{const x=dayOf(d);x.setDate(x.getDate()+n);return x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate())};
   const inRange=(a,b)=>records.filter(r=>r.date>=a&&r.date<=b);
@@ -1996,7 +1997,8 @@ function fitStatementLayout(n){
   return Object.assign({},L,{leading:Math.min(L.leading,ideal),linesPerPage:n});
 }
 function openReportPdf(type, ref, prefix, label){
-  const lines=statementLines(ref, type);  previewPDF(lines, pdfName(prefix, label), statementPreviewTitle(type), _statementLayout||statementLayout());
+  const lines=statementLines(ref, type);
+  previewPDF(lines, pdfName(prefix, label), statementPreviewTitle(type), _statementLayout||statementLayout());
 }
 function pdfName(prefix,label){return prefix+'_'+label.replace(/[^a-z0-9]+/gi,'_')+'.pdf'}
 
@@ -2995,7 +2997,8 @@ function sizeGuard(payload){
 async function afterCloudWrite(state,hash,extra){
   if(hash)await metaPut('lastCloudHash',hash);
   const version=Number((state&&state.version)||0);
-  await metaPut('lastCloudVersion',version);  await metaPut('lastCloudUpdatedAt',(state&&state.updatedAt)||new Date().toISOString());
+  await metaPut('lastCloudVersion',version);
+  await metaPut('lastCloudUpdatedAt',(state&&state.updatedAt)||new Date().toISOString());
   settings.lastSync=new Date().toISOString();
   await metaPut('lastSyncAt',settings.lastSync);
   try{localStorage.setItem(K+'settings',JSON.stringify(settings));}catch(e){}
