@@ -109,3 +109,11 @@ No design, feature, Firebase/Supabase config, API endpoint, dependency, or data 
 2. Netlify env **`FSIB_WRITE_TOKEN`** — if set, every write needs `x-fsib-token`. The token is stored in **per-origin** localStorage, so a token saved on `fsib.netlify.app` is absent on `ajfrinch-ctrl.github.io` → writes from Pages get `401 write-token-required` (reads stay public). Fix: open `https://ajfrinch-ctrl.github.io/fsib/?token=<same-token>` **once per device**.
 3. A stale saved API override (`bmr_v1_apiOrigin` in localStorage, set by an old `?api=` URL) — reset by opening `…/fsib/?api=https://fsib.netlify.app`.
 4. Read the exact error in the app's sync log / browser console (401 vs CORS-block vs 409 version-conflict tell these apart). The Pages service worker never intercepts cross-origin `/api/` calls — by design.
+
+### Re-check 2026-12-18 ~14:10 UTC (after "sync stopped" report)
+
+- `GET /api/sync` on `fsib.netlify.app` → **200**, `version: 304`, all records + settings intact (data NOT lost).
+- `GET /api/live`: stale cursor → **200 `{changed:true}`**; ahead cursor → **200 `{reset:true}`**; **up-to-date cursor → the contract's `304` with empty body** (the page-fetcher cannot render an empty 304 and reported it as an error — an earlier "HTTP 500" reading was this artifact; against the local server the identical request returns `HTTP 304`, and the unit tests assert 304 for exactly this case). A 304 is the healthy "nothing moved" answer; the app handles it by design.
+- ⇒ Read path and the real-time channel on production are **healthy right now**.
+- **NOT verifiable from this sandbox: the WRITE path (`POST /api/sync`)** — no POST capability here, and destructive tests on the production store are forbidden. If a device cannot push, the cause is almost always one of: `FSIB_WRITE_TOKEN` set (writes need `x-fsib-token`; the token lives in per-origin localStorage, so each origin — including `ajfrinch-ctrl.github.io` — needs one `?token=…` open; reads stay public), or `FSIB_ALLOWED_ORIGINS` set without `https://ajfrinch-ctrl.github.io` (browser then blocks even reads cross-origin). Check both under Site settings → Environment variables.
+- On the phone: the top-bar sync indicator + **Sync Now** + the sync log (Settings) name the exact failure (`401 write-token-required`, CORS block, `409 version-conflict`; a quiet 304 is normal).
