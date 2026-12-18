@@ -118,7 +118,14 @@ No design, feature, Firebase/Supabase config, API endpoint, dependency, or data 
 - **NOT verifiable from this sandbox: the WRITE path (`POST /api/sync`)** — no POST capability here, and destructive tests on the production store are forbidden. If a device cannot push, the cause is almost always one of: `FSIB_WRITE_TOKEN` set (writes need `x-fsib-token`; the token lives in per-origin localStorage, so each origin — including `ajfrinch-ctrl.github.io` — needs one `?token=…` open; reads stay public), or `FSIB_ALLOWED_ORIGINS` set without `https://ajfrinch-ctrl.github.io` (browser then blocks even reads cross-origin). Check both under Site settings → Environment variables.
 - On the phone: the top-bar sync indicator + **Sync Now** + the sync log (Settings) name the exact failure (`401 write-token-required`, CORS block, `409 version-conflict`; a quiet 304 is normal).
 
-## ١٠. "Same page on fsib.netlify.app?" — checked 2026-12-18 ~14:15 UTC
+## 10. ROOT CAUSE PROVEN from the GitHub side (2026-12-18 ~14:20 UTC)
+
+- PR #23's branch **did** get a Netlify build: status context `netlify/fsib/deploy-preview` = **SUCCESS** → `deploy-preview-23--fsib.netlify.app` (build config works on Netlify; previews are just behind team protection).
+- But on `main` commits — both `15ab57e` (13:38Z) and the merge `20689d1` (14:13Z, PR #23 merged) — the **only** check-runs are `github-actions` (GitHub Pages: build/deploy/report-build-status). **No Netlify check/status exists at all on main pushes.**
+- ⇒ Netlify's site integration builds **PR previews** but never starts a build for `main`: the site's **Production branch is not `main`** (and main branch-deploys are off), or main builds are excluded/paused. `main--fsib.netlify.app` and `fsib.netlify.app` therefore still serve `v12`.
+- **Fix (dashboard only, cannot be done from this sandbox — no Netlify API/token here):** app.netlify.com → project **fsib** → Site settings → Build & deploy → Continuous deployment: set **Production branch = `main`**, Auto publishing **ON**; then Deploys → **Trigger deploy → Deploy latest branch commit** (`20689d1`). Verify: `fsib.netlify.app/service-worker.js` must show `fsib-branch-marketing-v13`. If the deploy is skipped again with *"credit usage exceeded"*, fix billing first (Team → Billing/Usage) — that is a user action; nothing was purchased/changed from here.
+
+## 11. "Same page on fsib.netlify.app?" — checked 2026-12-18 ~14:15 UTC
 
 **No — not the same build (but the same data):**
 - `fsib.netlify.app` serves the **older build** (service worker cache `v12`): old dashboard ("Deposit Collection", "PeriodDeposit", "By Account Type", "Highlights").
