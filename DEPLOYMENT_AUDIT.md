@@ -95,4 +95,4 @@ No design, feature, Firebase/Supabase config, API endpoint, dependency, or data 
 - `/api/sync`, `/api/live` functionality: **PASS locally** (production: NOT TESTED from here)
 - Data integrity (Blobs/IndexedDB/localStorage/backup): **unchanged, no destructive ops**; production data read: NOT TESTED
 - Local test suite: **94/108 pass, 14 pre-existing failures** (mixed upload on `main`) — reported, not silently "fixed"
-- Automatic-deployment end-to-end test: **NOT POSSIBLE until the Netlify-side blocker in §৬ is cleared** — pushing this branch is the safe trigger; production must not be touched without approval.
+- Automatic-deployment end-to-end test: **NOT POSSIBLE until the Netlify-side blocker in §৬ is cleared** — proven by pushing this branch (`arena/e80259b0-fsib`, commit `b50dae7`, PR #23): ~2 min later `arena-e80259b0-fsib--fsib.netlify.app` does **not** exist and `main--fsib.netlify.app` still serves `v12`, i.e. Netlify builds **no** new push at all (consistent with auto-deploy off / disconnected integration / the credit-exceeded skip). Production was not touched; merging PR #23 remains the user's decision.
