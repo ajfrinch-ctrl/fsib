@@ -17,6 +17,9 @@ export type SyncRecord = {
   rtgs?: string | number;
   npsb?: string | number;
   agent?: string | number;
+  cashOther?: string | number;
+  agentKatherpul?: string | number;
+  agentMogra?: string | number;
   officers?: Array<Record<string, unknown>>;
   visits?: Array<Record<string, unknown>>;
   accounts?: Array<Record<string, unknown>>;
@@ -65,6 +68,9 @@ const RECORD_FIELDS = [
   "rtgs",
   "npsb",
   "agent",
+  "cashOther",
+  "agentKatherpul",
+  "agentMogra",
   "officers",
   "visits",
   "accounts",

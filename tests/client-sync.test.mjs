@@ -529,7 +529,7 @@ test("there is no sync status button; an online sync paints the top bar green", 
   await appSettled(window);
   const top = window.document.querySelector("header.top");
   assert.equal(top.classList.contains("online-synced"), true, "online and caught up should be green");
-  assert.match(window.document.querySelector("style").textContent, /\.top\.online-synced\{[^}]*#3ee08a/);
+  assert.match(window.document.querySelector("style").textContent, /\.top\.online-synced\{[^}]*rgba\(16,185,129/);
   window.eval("_syncStatus='error'");
   window.updateSyncUI();
   assert.equal(top.classList.contains("online-synced"), false, "a failed sync must not keep the green border");
@@ -575,7 +575,7 @@ test("two devices on the same blob converge on the same data", async () => {
   /* And both dashboards show the same monthly total. */
   a.window.renderDashboard();
   b.window.renderDashboard();
-  const monthlyOf = (w) => w.document.querySelector('#dashDeposit .prow[data-period="month"] .pdep').textContent.replace(/\s+/g, " ").trim();
+  const monthlyOf = (w) => [...w.document.querySelectorAll("#dashboard .pd-card")].find((c) => /This Month/.test(c.querySelector(".pd-lbl").textContent)).querySelector(".pd-amt").textContent.replace(/\s+/g, " ").trim();
   assert.equal(monthlyOf(a.window), monthlyOf(b.window));
   assert.match(monthlyOf(a.window), /13,888/);
   assert.deepEqual([...a.errors, ...b.errors], []);
@@ -704,7 +704,7 @@ test("the live channel carries one device's edit to another with nobody tapping 
   /* Both dashboards now tell the same story. */
   a.window.renderDashboard();
   b.window.renderDashboard();
-  const monthlyOf = (w) => w.document.querySelector('#dashDeposit .prow[data-period="month"] .pdep').textContent.replace(/\s+/g, " ").trim();
+  const monthlyOf = (w) => [...w.document.querySelectorAll("#dashboard .pd-card")].find((c) => /This Month/.test(c.querySelector(".pd-lbl").textContent)).querySelector(".pd-amt").textContent.replace(/\s+/g, " ").trim();
   assert.equal(monthlyOf(a.window), monthlyOf(b.window));
   assert.deepEqual([...a.errors, ...b.errors], []);
 });
