@@ -329,3 +329,44 @@ test("with no FSIB_WRITE_TOKEN nothing changes on the wire", async () => {
     if (previous !== undefined) process.env[WRITE_TOKEN_ENV] = previous;
   }
 });
+
+
+test("redesigned report fields survive POST to GET without changing legacy records", async () => {
+  const { adapter, peek } = memoryAdapter();
+  const handler = createSyncHandler(adapter);
+  const record = {
+    date: "2026-12-18",
+    places: "12",
+    cash: "100000",
+    cashOther: "15000",
+    clearing: "20000",
+    rtgs: "30000",
+    npsb: "40000",
+    agent: "5000",
+    agentKatherpul: "6000",
+    agentMogra: "7000",
+    officers: [{ name: "Legacy Officer" }],
+    visits: [{ place: "Legacy Place" }],
+    accounts: [{ category: "Savings", count: "2", amount: "50000" }],
+    created: "2026-12-18T08:00:00.000Z",
+    updated: "2026-12-18T09:00:00.000Z"
+  };
+
+  const post = await handler(request("POST", {
+    settings: { branch: "Tantar Branch" },
+    records: [record],
+    trash: [],
+    version: 0
+  }));
+  assert.equal(post.status, 201);
+  assert.deepEqual((await post.json()).state.records[0], record);
+  assert.deepEqual(peek().records[0], record);
+
+  const get = await handler(request("GET"));
+  assert.equal(get.status, 200);
+  const state = (await get.json()).state;
+  assert.deepEqual(state.records[0], record);
+  assert.equal(state.records[0].cashOther, "15000");
+  assert.equal(state.records[0].agentKatherpul, "6000");
+  assert.equal(state.records[0].agentMogra, "7000");
+});
