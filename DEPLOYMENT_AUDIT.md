@@ -117,3 +117,10 @@ No design, feature, Firebase/Supabase config, API endpoint, dependency, or data 
 - ⇒ Read path and the real-time channel on production are **healthy right now**.
 - **NOT verifiable from this sandbox: the WRITE path (`POST /api/sync`)** — no POST capability here, and destructive tests on the production store are forbidden. If a device cannot push, the cause is almost always one of: `FSIB_WRITE_TOKEN` set (writes need `x-fsib-token`; the token lives in per-origin localStorage, so each origin — including `ajfrinch-ctrl.github.io` — needs one `?token=…` open; reads stay public), or `FSIB_ALLOWED_ORIGINS` set without `https://ajfrinch-ctrl.github.io` (browser then blocks even reads cross-origin). Check both under Site settings → Environment variables.
 - On the phone: the top-bar sync indicator + **Sync Now** + the sync log (Settings) name the exact failure (`401 write-token-required`, CORS block, `409 version-conflict`; a quiet 304 is normal).
+
+## ١٠. "Same page on fsib.netlify.app?" — checked 2026-12-18 ~14:15 UTC
+
+**No — not the same build (but the same data):**
+- `fsib.netlify.app` serves the **older build** (service worker cache `v12`): old dashboard ("Deposit Collection", "PeriodDeposit", "By Account Type", "Highlights").
+- `ajfrinch-ctrl.github.io/fsib/` serves **current `main`** (`v13`): new dashboard ("Latest Day / This Week / This Month / Last 30 Days / This Month Mix / 7-Day Flow").
+- Both render the **identical cloud numbers** (week ৳1,12,35,362 · month ৳2,98,15,482 · 30d ৳5,05,18,188 · best day 17 Dec ৳56,03,121), because both read the same Netlify Blobs state via `/api/sync` (Pages cross-origin, Netlify same-origin). Data is shared and intact; only the deployed **shell** on Netlify is stale, because Netlify has not built `main@15ab57e` (see §৩/§৬). Once the Netlify-side blocker is fixed and `main` deploys, both URLs will show the same new page.
