@@ -2670,6 +2670,42 @@ function syncLogText(){
   if(!_syncLog.length)return 'No sync activity yet.';
   return _syncLog.slice(0,12).map(e=>fmtSyncTime(e.at)+' \u2014 '+e.event+(e.detail?(' \u00b7 '+e.detail):'')).join('\n');
 }
+async function importLegacyCloudData(){
+  const btn=document.getElementById('importLegacyCloudBtn');
+  if(!navigator.onLine){toast('Connect to the internet to read the old website cloud data.');return;}
+  if(_syncInProgress){toast('A sync is already running. Please wait.');return;}
+  if(btn){btn.disabled=true;btn.textContent='Checking old website…';}
+  try{
+    /* This is a read-only check first. The legacy endpoint is public GET; no
+       write or overwrite happens until the user confirms the merge. */
+    const legacy=await cloudGet();
+    const rows=Array.isArray(legacy.state&&legacy.state.records)?legacy.state.records:[];
+    const trashRows=Array.isArray(legacy.state&&legacy.state.trash)?legacy.state.trash:[];
+    if(!legacy.found||(!rows.length&&!trashRows.length)){
+      toast('No saved cloud records were found on the old website.');
+      addSyncLog('Legacy import','Old website cloud returned no saved records.');
+      return;
+    }
+    const dates=rows.map(r=>r&&r.date).filter(Boolean).sort();
+    const period=dates.length?(dates[0]+' to '+dates[dates.length-1]):'no dated records';
+    const message='Found '+rows.length+' old cloud record(s) ('+period+') and '+trashRows.length+' deleted record marker(s).\\n\\nMerge these with this file’s local data now? Existing records are compared by date and update time; this does not blindly replace the local database.';
+    if(!confirm(message))return;
+    if(btn)btn.textContent='Importing…';
+    const result=await syncNow('refresh');
+    if(result&&result.error)throw result.error;
+    if(result&&result.offline)throw new Error('Device went offline before import completed.');
+    await addSyncLog('Legacy cloud import','Checked https://fsib.netlify.app; merged '+rows.length+' cloud record(s). Local and cloud records were reconciled by date and update time.');
+    toast('Old website data checked and merged. Local total: '+records.length+' day(s).');
+    refreshAfterSync();
+  }catch(error){
+    console.error('legacy cloud import failed',error);
+    await addSyncLog('Legacy import failed',String(error&&error.message||error).slice(0,180));
+    toast('Could not import old website data: '+String(error&&error.message||error).slice(0,100));
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='Import old website data';}
+  }
+}
+
 function renderSyncDetails(){
   const m=syncStatusMeta();
   document.getElementById('syncDetails').innerHTML='<div class="syncmeta">'
@@ -2681,7 +2717,11 @@ function renderSyncDetails(){
     +'<div>Uploads: <b>'+esc(autoSyncStatusText())+'</b></div>'
     +'<div>Cloud version: <b>'+esc(String(getCloudVersion()||'not synced yet'))+'</b></div>'
     +'<div>Cloud Requests Used (this device): <b>'+(_meta.requestsUsed||0)+'</b></div>'
-    +'</div>';
+    +'</div>'
+    +'<div class="actions" style="margin-top:12px"><button class="primary" id="importLegacyCloudBtn" type="button">Import old website data</button></div>'
+    +'<p class="small">Reads the saved cloud records from https://fsib.netlify.app and merges them by date. Existing local records are not blindly replaced.</p>';
+  const legacyImportBtn=document.getElementById('importLegacyCloudBtn');
+  if(legacyImportBtn)legacyImportBtn.onclick=importLegacyCloudData;
   document.getElementById('syncLogMini').textContent=_syncLog.slice(0,8).map(e=>fmtSyncTime(e.at)+' \u2014 '+e.event+(e.detail?(' \u00b7 '+e.detail):'')).join('\n')||'No sync activity yet.';
   const sb=document.getElementById('syncNowBtn');
   if(sb)sb.textContent=(_syncStatus==='error')?'Retry Sync':'Sync Now';
