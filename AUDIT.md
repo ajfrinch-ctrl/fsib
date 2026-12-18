@@ -175,7 +175,7 @@ CORS `*` এখানে কোনো সুরক্ষা নয় — `curl`
 
 1. **ডুপ্লিকেট কনস্ট্যান্ট:** `✔ fixed` — `RETIRED_SYNC_SETTING_KEYS` এখন শুধু `SYNC_CONFIG`-তে সংজ্ঞায়িত।
 2. **Object URL leak:** `✔ fixed` — `backup()` download-এর পর object URL revoke করে।
-3. **README drift:** `✔ fixed` — README-এ বর্তমান test count 115।
+3. **README drift:** `✔ fixed` — README-এ বর্তমান test count 116।
 4. **Dev-server path check:** `✔ fixed` — `path.resolve` + `path.relative` দিয়ে root-এর বাইরে traversal blocked।
 5. **Save করলেই WhatsApp খোলে:** `✔ fixed` — save automatic share খোলে না; explicit “Send Summary” remaining.
 
@@ -184,7 +184,7 @@ CORS `*` এখানে কোনো সুরক্ষা নয় — `curl`
 ## ৬. যা যাচাই করা হয়েছে
 
 ```
-npm test          → # tests 115  # pass 115  # fail 0
+npm test          → # tests 116  # pass 116  # fail 0
 npm run typecheck → tsc --noEmit, কোনো এরর নেই
 npm run build     → 9 entries published (AUDIT.md / fsib-fix.zip নেই)
 ```
@@ -224,7 +224,7 @@ PDF যাচাই (MuPDF):
 
 ## ৯. ১৮ ডিসেম্বর ২০২৬ follow-up — current branch
 
-- স্থানীয় যাচাই: `npm test` → **115/115 passed**, `npm run typecheck` → clean,
+- স্থানীয় যাচাই: `npm test` → **116/116 passed**, `npm run typecheck` → clean,
   `npm run build` → 9 entries (`AUDIT.md` ও `fsib-fix.zip` বাদ)।
 - Netlify configuration, `/api/sync` ও `/api/live`, API-origin mapping এবং
   `fsib-app` / `state` blob path অপরিবর্তিত। Existing records, trash ও settings
