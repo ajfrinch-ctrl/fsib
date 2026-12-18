@@ -37,6 +37,7 @@ export const SHARED_SETTING_KEYS = [
   "branch",
   "zone",
   "team",
+  "teamMembers",
   "totalBranch",
   "manager",
   "managerDesignation",

@@ -141,21 +141,21 @@ CORS `*` এখানে কোনো সুরক্ষা নয় — `curl`
 
 ফলে সোমবার–শুক্রবার সপ্তাহ সেট করলে Dashboard এক কথা, PDF আরেক কথা বলত। এখন সবাই একটিই ফাংশন `weekRange()` ব্যবহার করে (wrap-around সহ, যেমন শুক্র→বৃহ)। নতুন টেস্ট: “the weekly statement, the dashboard and History agree on the branch's week”।
 
-### ৪.২ Restore Backup-এ settings ও trash ফিরে আসে না
+### ৪.২ Restore Backup-এ settings ও trash ফিরে আসে না — `✔ fixed`
 
-`backup()` ফাইলে `{records, trash, settings}` লেখে, কিন্তু `restore()` শুধু `records` নেয় (এবং শুধু নতুন তারিখ যোগ করে)। নতুন ফোনে restore করলে টেমপ্লেট, টার্গেট, ম্যানেজারের নাম, Weekly window — সব ডিফল্টে থেকে যায়, ব্যবহারকারী কিছু বোঝে না। **সুপারিশ:** trash union + shared settings merge (confirm dialog-এ স্পষ্ট করে)।
+`backup()` ফাইলে `{records, trash, settings}` লেখে, কিন্তু `restore()` শুধু `records` নেয় (এবং শুধু নতুন তারিখ যোগ করে)। নতুন ফোনে restore করলে টেমপ্লেট, টার্গেট, ম্যানেজারের নাম, Weekly window — সব ডিফল্টে থেকে যায়, ব্যবহারকারী কিছু বোঝে না। **সমাধান:** restore এখন records + trash merge করে এবং newer shared settings restore করে। device-only PIN, retired sync switches ও retired account numbers import হয় না; confirm dialog-এ merge behaviour স্পষ্ট।
 
 ### ৪.৩ Security headers নেই
 
 `_headers` শুধু `assetlinks.json`-এর জন্য। `index.html`-এ inline script/style থাকায় CSP সহজ নয়, তবে অন্তত `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options/frame-ancestors`, আর Netlify-তে HSTS যোগ করা উচিত।
 
-### ৪.৪ ভুল সংখ্যা চুপচাপ ০ হয়ে সেভ হয়
+### ৪.৪ ভুল সংখ্যা চুপচাপ ০ হয়ে সেভ হয় — `✔ fixed`
 
-ইনপুট ফিল্টার শুধু `[^0-9.]` সরায়; `1..5` বা `12.3.4` লিখলে `num()` → `NaN` → `0`. ব্যবহারকারী টাকা লিখেছেন ভেবে সেভ করেন, রিপোর্টে ০ দেখায়। **সুপারিশ:** `Number.isFinite` চেক করে সেভের আগে এরর দেখানো।
+ইনপুট ফিল্টার শুধু `[^0-9.]` সরায়; `1..5` বা `12.3.4` লিখলে `num()` → `NaN` → `0`. ব্যবহারকারী টাকা লিখেছেন ভেবে সেভ করেন, রিপোর্টে ০ দেখায়। **সমাধান:** save-এর আগে সব amount field ও account amount validate করা হয়; `1..5`-এর মতো invalid input zero হয়ে save হয় না এবং ব্যবহারকারী error message পায়।
 
-### ৪.৫ Restore/backup-এ স্কিমা ভ্যালিডেশন নেই
+### ৪.৫ Restore/backup-এ স্কিমা ভ্যালিডেশন নেই — `✔ fixed`
 
-`restore()` যেকোনো JSON-এর `records` অ্যারে ঢুকিয়ে দেয়; ভুল তারিখ (`"2026-13-99"`) sort/report ভাঙতে পারে। সার্ভারে `normalizeRecords()` আছে, ক্লায়েন্টে নেই। **সুপারিশ:** একই নরমালাইজার ক্লায়েন্টেও (বা কমপক্ষে `^\d{4}-\d{2}-\d{2}$` + টাকা numeric)।
+`restore()` যেকোনো JSON-এর `records` অ্যারে ঢুকিয়ে দেয়; ভুল তারিখ (`"2026-13-99"`) sort/report ভাঙতে পারে। সার্ভারে `normalizeRecords()` আছে, ক্লায়েন্টে নেই। **সমাধান:** client-side backup validation date, amount, array shape ও account rows যাচাই করে; invalid file current data unchanged রাখে এবং retired account `no` stripped হয়।
 
 ### ৪.৬ “Clear All Data”-এর পর ডেটা ক্লাউড থেকে ফিরে আসত — `✔ fixed`
 
@@ -171,20 +171,20 @@ CORS `*` এখানে কোনো সুরক্ষা নয় — `curl`
 
 ---
 
-## ৫. Low
+## ৫. Low — resolved
 
-1. **ডুপ্লিকেট কনস্ট্যান্ট:** `RETIRED_SYNC_SETTING_KEYS` একবার `SYNC_CONFIG`-এর ভিতরে, আবার top-level-এ (`index.html`)। একটাই রাখা উচিত।
-2. **Object URL leak:** `backup()` `URL.createObjectURL()` বানিয়ে revoke করে না (`savePdf()` করে)। বড় backup বারবার নিলে মেমরি ধরে রাখে।
-3. **README drift:** “৯০ tests” লেখা ছিল, প্রকৃত সংখ্যা ৯১ → এখন ৯৮। `✔ fixed`
-4. **Dev-server path check:** `filePath.startsWith(ROOT)` শুধু প্রিফিক্স মেলায় — `/home/user/fsib-evil` পাশ করত; ডেভ-সার্ভারেই সীমিত। `path.resolve` + `path.sep` দিয়ে কঠোর করা ভালো।
-5. **Save করলেই WhatsApp খোলে:** `saveRecord()` সেভ শেষে সঙ্গে সঙ্গে `openShareModal()` + `window.open(wa.me…)` ডাকে — popup blocker-এ আটকালে মনে হয় সেভ হয়নি, আর ভুলবশত চলে যাওয়ার ঝুঁকি আছে। শুধু “Send Summary” বাটনে রাখাই ভালো।
+1. **ডুপ্লিকেট কনস্ট্যান্ট:** `✔ fixed` — `RETIRED_SYNC_SETTING_KEYS` এখন শুধু `SYNC_CONFIG`-তে সংজ্ঞায়িত।
+2. **Object URL leak:** `✔ fixed` — `backup()` download-এর পর object URL revoke করে।
+3. **README drift:** `✔ fixed` — README-এ বর্তমান test count 115।
+4. **Dev-server path check:** `✔ fixed` — `path.resolve` + `path.relative` দিয়ে root-এর বাইরে traversal blocked।
+5. **Save করলেই WhatsApp খোলে:** `✔ fixed` — save automatic share খোলে না; explicit “Send Summary” remaining.
 
 ---
 
 ## ৬. যা যাচাই করা হয়েছে
 
 ```
-npm test          → # tests 104  # pass 104  # fail 0
+npm test          → # tests 115  # pass 115  # fail 0
 npm run typecheck → tsc --noEmit, কোনো এরর নেই
 npm run build     → 9 entries published (AUDIT.md / fsib-fix.zip নেই)
 ```
@@ -217,5 +217,31 @@ PDF যাচাই (MuPDF):
 2. **Conditional write (CAS)** — `onlyIfMatch` দিয়ে lost update বন্ধ।
 3. **রিড-প্রাইভেসি সিদ্ধান্ত** — পাবলিক শেয়ার লিংক রাখবেন কি না; রাখলে পুরোনো `visits`-এর ফোন নম্বর বাদ দেওয়া।
 4. **PIN শক্ত করা** (লঞ্চ-লক, হ্যাশ, থ্রটল)।
-5. **Restore**-এ settings ও trash আনা + ক্লায়েন্ট-সাইড ভ্যালিডেশন।
+5. **Restore**-এ settings ও trash আনা + ক্লায়েন্ট-সাইড ভ্যালিডেশন — `✔ fixed` (section ৪.২ ও ৪.৫)।
 6. **Security headers / CSP** এবং রেট লিমিট।
+
+---
+
+## ৯. ১৮ ডিসেম্বর ২০২৬ follow-up — current branch
+
+- স্থানীয় যাচাই: `npm test` → **115/115 passed**, `npm run typecheck` → clean,
+  `npm run build` → 9 entries (`AUDIT.md` ও `fsib-fix.zip` বাদ)।
+- Netlify configuration, `/api/sync` ও `/api/live`, API-origin mapping এবং
+  `fsib-app` / `state` blob path অপরিবর্তিত। Existing records, trash ও settings
+  preserve করা হয়েছে; কোনো cloud write, migration বা production deploy করা হয়নি।
+- Warm Netlify function-এর expired Blobs token (`GET 500`, `Failed to decode
+  token`) fix: `src/lib/netlify-blobs.ts` প্রতি operation-এ fresh store খোলে;
+  Netlify Functions ও Nitro routes উভয়ই এটি ব্যবহার করে। Store name, key,
+  consistency, schema ও existing data অপরিবর্তিত। Regression test-এ fresh
+  invocation context ও token-error propagation যাচাই করা হয়েছে; production
+  deploy ও live verification এখনও pending।
+- অন্য static host-এ uploaded standalone `index.html` existing Netlify API-তে
+  fallback করবে; আলাদা database বা Supabase migration তৈরি করা হয়নি।
+- WhatsApp-এ documented lakh-only template behaviour restore করা হয়েছে এবং
+  save-এর সঙ্গে automatic WhatsApp popup বন্ধ করা হয়েছে; “Send Summary”
+  user-initiated থাকবে।
+- `cashOther`, `agentKatherpul` ও `agentMogra` client form, totals, PDF, sync
+  hash এবং server whitelist-এ preserve করা হয়েছে। `teamMembers` typed cloud
+  client-এর shared settings-এও যুক্ত হয়েছে।
+- উপরের অবশিষ্ট security/privacy/CAS/rate-limit recommendations-এর জন্য আলাদা
+  data-policy ও cloud-configuration সিদ্ধান্ত দরকার; সেগুলো এই follow-up-এ পরিবর্তন করা হয়নি।

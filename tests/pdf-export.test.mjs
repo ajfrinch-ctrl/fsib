@@ -1,6 +1,6 @@
 /* Offline PDF export: boot the real index.html in jsdom with every fetch
-   failing — the device is in airplane mode — and prove that all three report
-   views still assemble and save their PDFs entirely in the browser. The bytes
+   failing — the device is in airplane mode — and prove that the statement and
+   account report views still assemble and save their PDFs entirely in the browser. The bytes
    are built by the app's own savePdf(); the test captures the Blob and the
    save anchor instead of the file system. */
 import test, { after } from "node:test";
@@ -55,7 +55,7 @@ function bootOffline({ records = [], now = null, settings = null } = {}) {
   const dom = new JSDOM(HTML, {
     runScripts: "dangerously",
     pretendToBeVisual: true,
-    url: "https://example.test/",
+    url: "https://fsib.netlify.app/",
     virtualConsole: vc,
     beforeParse(window) {
       if (now) pinClock(window, now);
@@ -189,7 +189,7 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
   const cols = window.statementColumns();
   const lines = window.statementLines("2026-09-01");
   const dateRows = lines.filter((l) => /^\d\d [A-Z][a-z]{2} /.test(l));
-  assert.deepEqual(dateRows.map((l) => l.slice(0, 6).trim()), ["21 Sep", "23 Sep"],
+  assert.deepEqual(Array.from(dateRows, (l) => l.slice(0, 6).trim()), ["21 Sep", "23 Sep"],
     "only dates with saved records appear in the monthly statement");
   assert.equal(lines.some((l) => l.startsWith("01 Sep")), false,
     "a date without a saved record is omitted instead of printed as an empty row");
@@ -259,6 +259,40 @@ test("a partial day leaves the missing statement columns empty", async () => {
   assert.equal(cells[7].trim(), "", "an account row with no number and no amount stays blank");
   assert.equal(lines.some((l) => l.startsWith("03 Sep")), false,
     "a date without a saved record is omitted from the statement");
+});
+
+test("redesigned deposit fields stay in the form, totals and statement hash", async () => {
+  const rec = {
+    ...day("2026-09-21", "1250000"),
+    cashOther: "15000",
+    agentKatherpul: "6000",
+    agentMogra: "7000"
+  };
+  const { window } = bootOffline({ records: [rec], now: FIXTURE_DAY });
+  await new Promise((r) => setTimeout(r, 250));
+
+  assert.equal(window.eval("total(" + JSON.stringify(rec) + ")"), 1278000);
+  const before = window.eval("computeLocalHash()");
+  window.eval("records[0].cashOther='16000'");
+  assert.notEqual(window.eval("computeLocalHash()"), before, "a new deposit field is part of sync change detection");
+  window.eval("records[0].cashOther='15000'");
+
+  window.renderEntry(rec);
+  const doc = window.document;
+  assert.equal(doc.querySelector("#cashOther").value, "15000");
+  assert.equal(doc.querySelector("#agentKatherpul").value, "6000");
+  assert.equal(doc.querySelector("#agentMogra").value, "7000");
+  const form = window.currentForm();
+  assert.equal(form.cashOther, "15000");
+  assert.equal(form.agentKatherpul, "6000");
+  assert.equal(form.agentMogra, "7000");
+
+  const cols = window.statementColumns();
+  const lines = window.statementLines("2026-09-21", "daily");
+  const row = statementCells(lines.find((l) => /^21 Sep\s/.test(l)), cols);
+  assert.equal(row[2].trim(), "12,65,000", "other-branch cash joins the cash column");
+  assert.equal(row[6].trim(), "13,000", "both agent fields join the agent column");
+  assert.match(lines.join("\n"), /Total Deposit: Tk 12,78,000/);
 });
 
 test("the account report exports offline too", async () => {
@@ -441,7 +475,7 @@ test("a template that arrives from another device is upgraded where it is read",
   assert.doesNotMatch(summary, /Accounts|12,50,000|30,000|0\.30 Lac|3\.00 Lac/i);
   /* The Settings box shows the wording that will actually go out, so saving the
      settings as they are shown carries the device forward for every other one. */
-  window.renderSettings();
+  window.eval("_setView='template'; renderSettings();");
   const box = window.document.querySelector("#sTemplate").value;
   assert.doesNotMatch(box, /Accounts|\{\{deposit\}\}/);
   /* A hand-edited template is not touched beyond the retired account lines. */
@@ -495,6 +529,62 @@ test("the entry form keeps Total Places Visited and saves it with the day", asyn
   const form = window.currentForm();
   assert.equal(form.places, "6", "the typed count is part of the record");
   assert.equal(window.visits({ date: "2026-09-21", places: form.places, accounts: [] }), 6);
+
+  places.value = "1..5";
+  places.dispatchEvent(new window.Event("input", { bubbles: true }));
+  window.document.querySelector("#date").value = "2026-09-21";
+  window.saveRecord();
+  assert.equal(window.eval("records.length"), 0, "an invalid amount must not be silently saved as zero");
+  assert.match(window.document.querySelector("#toast").textContent, /invalid amount/i);
+});
+
+test("backup restore merges settings and trash and rejects invalid rows", async () => {
+  const { window } = bootOffline({
+    records: [day("2026-09-21", "1000")],
+    settings: { branch: "Local Branch", settingsUpdatedAt: "2026-09-20T00:00:00.000Z" }
+  });
+  await new Promise((r) => setTimeout(r, 250));
+  window.confirm = () => true;
+  window.FileReader = class {
+    readAsText(file) { this.result = file.text; this.onload(); }
+  };
+  const backup = {
+    records: [{ date: "2026-09-22", cash: "2000", updated: "2026-09-22T09:00:00.000Z", accounts: [{ category: "Savings", count: "1", amount: "500", no: "retired" }] }],
+    trash: [{ date: "2026-09-23", cash: "3000", deleted: "2026-09-23T09:00:00.000Z" }],
+    settings: { branch: "Backup Branch", teamMembers: 22, settingsUpdatedAt: "2026-09-22T09:00:00.000Z", pin: "1234", autoSync: false }
+  };
+  window.restore({ target: { files: [{ text: JSON.stringify(backup) }] } });
+  assert.equal(window.eval("records.length"), 2);
+  assert.equal(window.eval("trash.length"), 1);
+  assert.equal(window.eval("settings.branch"), "Backup Branch");
+  assert.equal(window.eval("settings.teamMembers"), 22);
+  assert.equal(window.eval("settings.pin"), undefined, "device-only PIN is not restored");
+  assert.equal(window.eval("settings.autoSync"), undefined, "retired sync switches are not restored");
+  assert.equal(window.eval("records[1].accounts[0].no"), undefined, "retired account numbers are stripped");
+
+  const before = window.eval("JSON.stringify(records)");
+  window.restore({ target: { files: [{ text: JSON.stringify({ records: [{ date: "2026-13-99" }] }) }] } });
+  assert.equal(window.eval("JSON.stringify(records)"), before, "invalid backup rows do not change existing data");
+  assert.match(window.document.querySelector("#toast").textContent, /Invalid backup file/i);
+});
+
+test("saving a day does not automatically open WhatsApp", async () => {
+  const { window } = bootOffline({ records: [], now: FIXTURE_DAY });
+  await new Promise((r) => setTimeout(r, 250));
+  window.renderEntry();
+  const doc = window.document;
+  doc.querySelector("#date").value = "2026-09-21";
+  doc.querySelector("#places").value = "4";
+  doc.querySelector("#cash").value = "1250000";
+  let opened = 0;
+  window.open = () => { opened++; };
+
+  window.saveRecord();
+
+  assert.equal(window.eval("records.length"), 1, "the daily record is still saved");
+  assert.equal(opened, 0, "saving does not trigger a popup or WhatsApp handoff");
+  assert.equal(doc.querySelector("#reportModal").classList.contains("show"), false);
+  assert.match(doc.querySelector("#toast").textContent, /saved/i);
 });
 
 test("an account row is a type and an amount — no account number anywhere", async () => {
@@ -521,15 +611,16 @@ test("an account row is a type and an amount — no account number anywhere", as
   const { window: w2 } = bootOffline({ records: [day("2026-09-21", "1250000")] });
   await new Promise((r) => setTimeout(r, 250));
   w2.renderAccountReport("daily", "2026-09-21");
-  const card = w2.document.querySelector("#reports .aitem");
-  assert.match(card.querySelector("h3").textContent, /Savings/);
-  assert.doesNotMatch(card.innerHTML, /Account Number/i);
-  assert.doesNotMatch(card.innerHTML, /1001/);
-  assert.match(card.innerHTML, /Initial Deposit/);
+  const rows = [...w2.document.querySelectorAll("#reports .v3-ac-row")];
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].querySelector(".v3-ac-meta b").textContent, /Savings/);
+  assert.doesNotMatch(rows[0].innerHTML, /Account Number/i);
+  assert.doesNotMatch(rows[0].innerHTML, /1001/);
+  assert.match(rows[0].querySelector(".v3-tx-amt").textContent, /20,000/);
+  assert.match(w2.document.querySelector("#reports .v3-rep-grid4").textContent, /Total A\/C|Total Deposit/);
   w2.renderReports("daily", "2026-09-21");
   assert.doesNotMatch(w2.document.querySelector("#reports").innerHTML, /1001/);
 });
-
 test("each account row says how many accounts were opened, and every total adds them up", async () => {
   const { window } = bootOffline({
     records: [{
@@ -539,15 +630,11 @@ test("each account row says how many accounts were opened, and every total adds 
         { category: "MTDR", amount: "10000" }
       ]
     }],
-    /* The dashboard strip below reads the current month, so the day is pinned
-       to the month the fixtures are written in — see tests/clock.mjs. */
     now: FIXTURE_DAY
   });
   await new Promise((r) => setTimeout(r, 250));
   const doc = window.document;
 
-  /* The entry form asks how many accounts the row covers; the Number of
-     Accounts total adds those numbers the way Account Deposit adds amounts. */
   window.renderEntry();
   doc.querySelector("#addAccount").click();
   const row = doc.querySelector("#accounts .account");
@@ -564,7 +651,6 @@ test("each account row says how many accounts were opened, and every total adds 
   assert.equal(saved.amount, "2500");
   assert.equal(doc.querySelector("#acCount").textContent, "5", "Number of Accounts adds the typed count");
 
-  /* A stored day: three Savings accounts and one MTDR — 4 accounts, ৳ 70,000. */
   const rec = {
     ...day("2026-09-21", "1250000"),
     accounts: [
@@ -575,23 +661,21 @@ test("each account row says how many accounts were opened, and every total adds 
   assert.equal(window.accountsCount(rec), 4, "the counts are added up");
   assert.equal(window.accountsTotal(rec), 70000, "the amounts are added up as before");
 
-  /* WhatsApp: neither the count nor the account money goes out with the note —
-     the day's own deposit is what the branch sends, in lakh. */
   window.openShareModal(rec);
   const summary = doc.querySelector("#summaryPreview").textContent;
   assert.match(summary, /Total Deposit: 12\.50 Lac/, "the day's own money, in lakh");
   assert.doesNotMatch(summary, /Accounts: 4|Savings|MTDR|70,000|0\.70 Lac|13\.20/);
 
-  /* The Accounts Opening card counts 4 accounts opened this month and the
-     ৳ 70,000 those accounts brought in. */
+  /* The redesigned dashboard keeps account opening money separate from the
+     official deposit, and exposes it in the selected period's flow. */
   window.renderDashboard();
-  const pacct = doc.querySelector('#dashAccounts .prow[data-period="month"] .pacct');
-  assert.equal(pacct.textContent.replace(/\s+/g, " ").trim(), "4");
-  assert.match(doc.querySelector('#dashAccounts [data-acdep="month"]').textContent.replace(/\s+/g, " ").trim(), /৳ 70,000/);
-  /* …but the ৳ 70,000 of account opening money is not added to Total Deposit. */
-  const pdep = doc.querySelector('#dashDeposit .prow[data-period="month"] .pdep').textContent.replace(/\s+/g, " ").trim();
-  assert.match(pdep, /12,50,000/);
-  assert.doesNotMatch(pdep, /13,20,000/);
+  const monthCard = doc.querySelector('#dashboard .pd-card[data-dsel="month"]');
+  assert.match(monthCard.querySelector(".pd-amt").textContent, /12,50,000/);
+  assert.match(monthCard.querySelector(".pd-meta").textContent, /A\/C 4/);
+  monthCard.click();
+  assert.match(doc.querySelector(".pd-split-head strong").textContent, /A\/C Dep ৳ 70,000/);
+  assert.match(doc.querySelector("#acSparkHeadVal").textContent, /4 A\/C · ৳ 70,000/);
+  assert.doesNotMatch(doc.querySelector('#dashboard .pd-card[data-dsel="month"] .pd-amt').textContent, /13,20,000/);
 
   /* The statement PDF: the day cell carries the count, the header says 4, and
      the TOTAL row adds them up like it adds the money. */
@@ -604,62 +688,38 @@ test("each account row says how many accounts were opened, and every total adds 
   const totalCells = statementCells(lines.find((l) => l.startsWith("TOTAL")), cols);
   assert.equal(totalCells[7].trim(), "4 a/c");
 
-  /* The New Account report: the hero and the per-day headings count 4, and
-     each card names how many accounts the row covers. */
+  /* The redesigned New Account report keeps the same count and amounts. */
   window.renderAccountReport("daily", "2026-09-21");
-  assert.match(doc.querySelector(".rep-hero .rh-sub").textContent, /4 accounts across 1 recorded day/);
-  const counts = [...doc.querySelectorAll("#reports .aitem")].map((c) =>
-    [...c.querySelectorAll(".rec-meta div")].find((d) => /No\. of A\/C/.test(d.textContent)).textContent.replace(/\D+/g, "")
-  );
-  assert.deepEqual(counts, ["3", "1"], "Savings covers 3 accounts, MTDR defaults to 1");
+  assert.match(doc.querySelector(".v3-rep-hero .v3-rh-amt").textContent, /70,000/);
+  assert.match(doc.querySelector(".v3-rep-hero .v3-rh-meta").textContent, /4 A\/C · 1 day/);
+  const accountRows = [...doc.querySelectorAll("#reports .v3-ac-row")];
+  assert.deepEqual(accountRows.map((row) => row.querySelector(".v3-ac-meta b").textContent), ["Savings", "MTDR"]);
+  assert.match(accountRows[0].querySelector(".v3-ac-meta small").textContent, /^3 accounts/);
+  assert.match(accountRows[1].querySelector(".v3-ac-meta small").textContent, /^1 account/);
+  assert.match(accountRows[0].querySelector(".v3-tx-amt").textContent, /60,000/);
+  assert.match(accountRows[1].querySelector(".v3-tx-amt").textContent, /10,000/);
 });
-
-test("every report section is closed until it is tapped", async () => {
+test("report summaries and account details remain available in the redesigned views", async () => {
   const { window } = bootOffline({
     records: [day("2026-09-21", "1250000"), day("2026-09-24", "2405000")]
   });
   await new Promise((r) => setTimeout(r, 250));
   window.renderReports("monthly", "2026-09-01");
   const doc = window.document;
-  const sections = [...doc.querySelectorAll("#reports details.repsec")];
-  assert.deepEqual(sections.map((s) => s.querySelector(".repsec-title").textContent),
-    ["Summary", "Deposit by method", "Activity", "Daily details"]);
-  assert.deepEqual(sections.map((s) => s.open), [false, false, false, false],
-    "the page opens short: the hero carries the headline figure, the rest waits");
-  /* A closed header still says what is inside it. */
-  assert.match(sections[0].querySelector(".repsec-sub").textContent, /2 recorded days/);
-  assert.match(sections[3].querySelector(".repsec-sub").textContent, /2 days/);
+  assert.match(doc.querySelector(".v3-rep-hero .v3-rh-amt").textContent, /36,55,000/);
+  assert.match(doc.querySelector(".v3-rep-grid4").textContent, /New A\/C/);
+  assert.match(doc.querySelector(".rep-two-col").textContent, /Deposit by Method/);
+  assert.match(doc.querySelector(".rep-two-col").textContent, /New Accounts by Type/);
+  assert.ok(doc.querySelector("#downloadPDF"), "the report can still be exported");
 
-  /* Tap to open; the others stay as they were. */
-  sections[0].querySelector("summary").click();
-  assert.equal(sections[0].open, true);
-  assert.equal(sections.slice(1).every((s) => !s.open), true);
-  assert.equal(sections[0].querySelectorAll(".metric").length, 5);
-
-  /* Day rows are closed too — five open day cards is what made the page endless. */
-  const days = [...doc.querySelectorAll("#reports details.daycard")];
-  assert.equal(days.length, 2);
-  assert.deepEqual(days.map((d) => d.open), [false, false]);
-  assert.match(days[0].querySelector(".daydate").textContent, /24 Sep/);
-  assert.match(days[0].querySelector(".daymeta").textContent, /places · \d+ account/);
-  assert.match(days[0].querySelector(".dayamt").textContent, /24,05,000/);
-  days[0].querySelector("summary").click();
-  assert.equal(days[0].open, true);
-  assert.match(days[0].querySelector(".daybody").textContent, /Deposit Details/);
-  days[0].querySelector("summary").click();
-  assert.equal(days[0].open, false);
-
-  /* The accounts view is grouped by day and closed the same way. */
   window.renderAccountReport("monthly", "2026-09-01");
-  const accountSections = [...doc.querySelectorAll("#reports details.repsec")];
-  assert.deepEqual(accountSections.map((s) => s.open), [false, false]);
-  assert.match(accountSections[0].querySelector(".repsec-sub").textContent, /1 account ·/);
-  assert.match(accountSections[1].querySelector(".repsec-sub").textContent, /1 account ·/);
-  assert.equal(doc.querySelectorAll("#reports .aitem").length, 2, "the accounts are there, one tap away");
-  assert.match(doc.querySelector(".rep-hero .rh-amount").textContent, /40,000/);
-  assert.match(doc.querySelector(".rep-hero .rh-sub").textContent, /2 accounts across 2 recorded days/);
+  const rows = [...doc.querySelectorAll("#reports .v3-ac-row")];
+  assert.equal(rows.length, 2, "both days' accounts remain visible");
+  assert.match(doc.querySelector(".v3-rep-hero .v3-rh-amt").textContent, /40,000/);
+  assert.match(doc.querySelector(".v3-rep-hero .v3-rh-meta").textContent, /2 A\/C · 2 days/);
+  assert.match(rows[0].textContent, /Savings/);
+  assert.doesNotMatch(doc.querySelector("#reports").innerHTML, /1001/);
 });
-
 test("closing the preview saves nothing", async () => {
   const { window, downloads, blobs } = bootOffline({ records: [day("2026-09-21", "1250000")] });
   await new Promise((r) => setTimeout(r, 250));
@@ -770,7 +830,7 @@ test("the weekly statement, the dashboard and History agree on the branch's week
 });
 
 test("deleting a day asks for the PIN twice — 11235 by default", async () => {
-  const { window } = bootOffline({ records: [day("2026-09-21", "1250000")] });
+  const { window } = bootOffline({ records: [day("2026-09-21", "1250000")], now: FIXTURE_DAY });
   await new Promise((r) => setTimeout(r, 250));
   const answers = [];
   window.prompt = () => (answers.length ? answers.shift() : null);
@@ -855,7 +915,7 @@ test("the new statement design shows the same summary and columns in preview and
   assert.match(pdf, /FIRST SECURITY ISLAMI BANK PLC/);
   assert.match(pdf, /MONTHLY STATEMENT/);
   assert.match(pdf, /21 Sep/);
-  assert.match(pdf, /1,250,000/);
+  assert.match(pdf, /12,50,000/);
   assert.match(pdf, /Page 1 of 1/);
 });
 
@@ -900,7 +960,7 @@ test("a title line that is too long shrinks to the margins instead of running of
     `the line fits the margins: ${title.x.toFixed(1)} + ${width.toFixed(1)} = ${(title.x + width).toFixed(1)}`);
 });
 
-test("a full month is fitted onto one page instead of spilling onto an almost empty second", async () => {
+test("a full month stays on readable pages instead of shrinking text excessively", async () => {
   const records = [];
   for (let d = 1; d <= 30; d++) {
     const date = `2026-09-${String(d).padStart(2, "0")}`;

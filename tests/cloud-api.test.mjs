@@ -79,6 +79,7 @@ test("mergeStates takes newer shared settings but keeps local device preferences
   const local = {
     settings: {
       branch: "Local Branch",
+      teamMembers: 12,
       template: "local template",
       theme: "dark",
       autoSync: false,
@@ -90,7 +91,7 @@ test("mergeStates takes newer shared settings but keeps local device preferences
     trash: []
   };
   const cloud = {
-    settings: { branch: "Cloud Branch", template: "cloud template", settingsUpdatedAt: "2026-09-05T08:00:00.000Z" },
+    settings: { branch: "Cloud Branch", teamMembers: 18, template: "cloud template", settingsUpdatedAt: "2026-09-05T08:00:00.000Z" },
     records: [{ date: "2026-09-02", updated: "2026-09-02T08:00:00.000Z" }],
     trash: [],
     version: 4,
@@ -98,6 +99,7 @@ test("mergeStates takes newer shared settings but keeps local device preferences
   };
   const merged = mergeStates(local, cloud);
   assert.equal(merged.settings.branch, "Cloud Branch", "shared settings follow the newer edit");
+  assert.equal(merged.settings.teamMembers, 18, "the team size is shared with other devices");
   assert.equal(merged.settings.theme, "dark", "per-device theme stays local");
   assert.equal(merged.settings.pin, undefined);
   assert.equal(merged.settings.autoSync, undefined);

@@ -14,7 +14,7 @@ import path from "node:path";
 import { createSyncHandler } from "./src/lib/store.ts";
 import { LIVE_DEFAULT_WAIT_MS, LIVE_MAX_WAIT_MS, createLiveHandler, createLiveHub, withLiveNotify } from "./src/lib/live.ts";
 
-const ROOT = process.cwd();
+const ROOT = path.resolve(process.cwd());
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || "0.0.0.0";
 /* STATE_FILE is overridable so a test can run its own server against a
@@ -95,10 +95,17 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { "content-type": "text/plain" }).end("bad request");
+    return;
+  }
   if (pathname === "/") pathname = "/index.html";
-  const filePath = path.join(ROOT, path.normalize(pathname).replace(/^(\.\.[/\\])+/, ""));
-  if (!filePath.startsWith(ROOT)) {
+  const filePath = path.resolve(ROOT, `.${pathname}`);
+  const relative = path.relative(ROOT, filePath);
+  if (!relative || relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     res.writeHead(403).end("forbidden");
     return;
   }
