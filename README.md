@@ -44,72 +44,56 @@ Two devices now converge in about a second, with nobody tapping **Sync**:
 
 Long-poll rather than SSE/WebSocket because a Netlify Function is stateless and
 capped at 60 s: a held GET works on every host this repo deploys to, with no
-reconnect choreography and no sticky session. The live channel is always on. Settings has no Cloud Sync section and no
-switch that can turn it off. A deploy without `/api/live` is
+reconnect choreography and no sticky session. The live channel is always on.
+Settings has no editable cloud-endpoint or Auto-sync settings and no switch that
+can turn uploads off. A deploy without `/api/live` is
 detected once (404/405) and never retried — downloads then arrive on startup,
 the safety net and manual refresh while edits still upload by themselves.
 
 The header shows the truth about the channel: `LIVE` (parked and watching),
 `UPDATING` (pulling), `RETRY` (backing off), `NO LIVE` (server has no endpoint)
-or `LIVE OFF`. There is no sync-status button. A green border along the bottom
-of the top bar means this device is online and synced.
+or `LIVE OFF`. The redesigned Settings menu keeps **Sync Status** and **Copy
+Share Link** under Cloud & Sharing; the sync dialog also allows an explicit
+manual **Sync Now** or **Refresh**. A green border along the bottom of the top
+bar means this device is online and synced.
 
 ## Dashboard
 
-Accounts Opening and Deposit Collection stay in two separate cards, each with
-the four periods the branch reads at a glance:
-
-| Card | Columns |
-| --- | --- |
-| Deposit Collection | Period · Deposit (official Total Deposit) |
-| Accounts Opening | Period · Accounts · A/C Deposit |
+The redesigned dashboard has four selectable cards: **Latest Day**, **This Week**, **This Month**, and **Last 30 Days**. Each shows the official Total Deposit in exact Taka and lakh, places visited, and accounts opened. Selecting a card updates the channel Mix, the deposit Flow chart, and the separate A/C Opening flow.
 
 | Period | Accounts | A/C Deposit | Deposit |
 | --- | --- | --- | --- |
-| Today | new accounts opened today | their initial deposits | today's deposit |
+| Latest Day | accounts in the latest saved day | their initial deposits | that day's deposit |
 | This week | accounts in the branch week | their initial deposits | deposit in the branch week |
 | This month | accounts this calendar month | their initial deposits | deposit this calendar month |
 | Last 30 days | accounts in the rolling 30 days | their initial deposits | deposit in the rolling 30 days |
 
-So each period reads how many accounts and how much money at a glance, without
-mixing the two figures.
-
 "Deposit" here is the official **Total Deposit**: own-branch and other-branch
 cash, clearing/BFTN, RTGS, NPSB, the legacy agent outlet amount, and the
 Katherpul and Mogra agent amounts. Account opening (initial deposit) money is
-tracked separately and is never added to it — not in the hero, the period rows,
-the 7-day trend, the monthly target or the highlights (the card's footer says
-so). The entry form, dashboard, WhatsApp text and report PDFs use the same
-total; WhatsApp writes it in lakh, while the PDF keeps the exact Taka figure.
+tracked separately in the selected card's A/C Dep and A/C Opening flow; it is
+never added to Total Deposit. The entry form, dashboard, WhatsApp text and
+report PDFs use the same official total; WhatsApp writes it in lakh, while the
+PDF keeps the exact Taka figure.
 
 "This week" follows `weeklyStart`/`weeklyEnd` (Sunday–Thursday by default), the
-same window History groups by and the weekly report is filed against, so the row
-and the report cannot disagree. A column with no entry is `0`, never blank.
-Below it the dashboard keeps the today hero (with the entry button), the 7-day
-trend, the monthly target and the highlights.
+same window History groups by and the weekly report is filed against, so the
+card and the report cannot disagree. A period with no entry shows `0`, never a
+blank figure. The monthly target remains a goal indicator on the dashboard.
 
 ## Reports
 
-Both report views keep only what the branch reads at a glance always visible —
-the period tabs, the period picker and the hero (period, the period's total, the
-target progress). Everything else is a **closed section with a one-line summary
-in its header**, so a tap opens it and the page never arrives as twenty open
-cards:
+The Statement and New Accounts views share the period tabs, Daily/Weekly/Monthly
+controls and previous/next period picker. The Statement hero shows the period,
+official deposit, lakh equivalent, recorded days/visits and monthly target
+progress where applicable. Its donut, legend and Deposit by Method and New
+Accounts by Type panels keep the breakdown visible without the old long page of
+open cards.
 
-```
-> Summary          5 recorded days · 10 accounts · 78.50 Lac
-> Deposit by method 5 methods · 78.50 Lac
-> Activity         2 officers · 1 visit type
-> Daily details    5 of 5 records shown · ৳ 78,50,000
-    > 24 Sep       7 places · 2 accounts      ৳ 15,90,000
-```
-
-The Daily details header reports how many of the period's records are shown;
-at most the 10 most recent day cards are rendered. A day row is closed the same way — date, what happened, what it collected — and
-opens onto the places / new accounts / A/C deposit trio plus the deposit,
-officer and account breakdowns. The accounts view groups by day the same way
-and carries a hero of its own. Native `<details>`, so a tap, Enter or Space all
-work, and opening one section leaves any other open section alone.
+The New Accounts hero shows A/C deposit, account count and days logged. Its
+grouped rows show the account category, how many accounts were opened and the
+initial deposit; retired account numbers are not displayed. Both views provide
+PDF preview/download controls, and closing the preview does not write a file.
 
 ## WhatsApp share
 
@@ -144,9 +128,9 @@ inside the app: the dashboard, the day cards, the statement PDF (each day's
 Accounts cell, and the `TOTAL` row sums the counts beside the summed money) and
 the New Account report. A row whose count
 is left empty — every day saved by an older build — is one account. The
-account *number* itself is still dropped on every read and write by the same
-rule that drops the retired sync switches (`no` in `RETIRED_ACCOUNT_FIELDS`),
-so an older blob cannot bring it back.
+account *number* itself is never collected or displayed. Server normalization
+and backup restore strip the retired `no` field (`RETIRED_ACCOUNT_FIELDS`), so
+an older blob or backup cannot put it back into the cloud document.
 
 ## Backup & restore
 
@@ -224,7 +208,7 @@ server-side, so a lost phone's PIN never reaches a blob every device can read.
 
 Deleting asks for a **deletion PIN twice** — the first entry authorises, the
 second confirms — so a pocket tap or a curious colleague cannot empty the
-branch's report. The default is `11235`; Settings → App security shows it and
+branch's report. The default is `11235`; Settings → PIN & Delete Lock shows it and
 lets the branch change it. Like the app PIN it is a property of the device
 (`settings.deletePin`), never uploaded, and it is checked before either
 **Delete** on a day row or **Clear All Data** does anything. Clearing also
@@ -233,8 +217,9 @@ tombstone cleared the phone and let the next merge pull the same days straight
 back out of the cloud — the report refilled itself a second after "All data
 cleared".
 Retired sync switches (`autoSync`, `realtime`) are stripped on every read and
-write too. Sync is always real-time. Settings does not contain a sync section,
-and an older blob cannot bring those switches back.
+write too. Sync is always real-time. Settings does not expose the retired
+endpoint or Auto-sync settings, and an older blob cannot bring those switches
+back.
 
 ## Two hosts: the shell and the cloud
 
@@ -256,13 +241,21 @@ So the shell knows where its cloud is:
   stays in place. Upload the `public/` assets together for the full PWA, and allow
   the new origin in `FSIB_ALLOWED_ORIGINS` if that restriction is enabled.
 - `?api=https://host` overrides the origin for a test or a new host, and is
-  remembered in `localStorage["bmr_v1_apiOrigin"]`. The sync panel shows the
-  origin it is using as **Cloud host**.
+  remembered in `localStorage["bmr_v1_apiOrigin"]`. The Sync Status dialog shows
+  the connection state, last sync, pending changes and cloud version.
 - Both endpoints answer CORS, preflight included (`OPTIONS` → 204), and expose
   the headers the app reads (`etag`, `x-live-max-wait-ms`). The default is
   `access-control-allow-origin: *` — this API has never carried a credential, so
   that is not a new exposure; set `FSIB_ALLOWED_ORIGINS` on the Netlify site to a
   comma-separated list to restrict it to the hosts you name.
+
+The production Blobs adapter deliberately does **not** cache a Store at module
+scope. Netlify gives each function invocation a short-lived credential; a warm
+instance that reuses the first Store can fail later with `Failed to decode
+token: Token expired`. `src/lib/netlify-blobs.ts` opens a fresh Store for every
+operation in both `/api/sync` and `/api/live`, without changing the store name,
+key, consistency, schema, or data. `tests/netlify-blobs.test.mjs` covers the
+warm-invocation case and ensures token errors are not mistaken for empty data.
 
 Data that a phone saved while it was running a Pages install with no cloud lives
 in that device's localStorage under the Pages origin, so switching to the
@@ -279,6 +272,7 @@ syncs too).
 | `src/lib/store.ts` | The `/api/sync` contract + blob-agnostic state logic (the only implementation) |
 | `src/lib/live.ts` | The `/api/live` long-poll contract + the in-process wake-up hub |
 | `src/lib/cloud-api.ts` | Typed browser client for both contracts |
+| `src/lib/netlify-blobs.ts` | Fresh-per-operation Netlify Blobs adapter for warm functions |
 | `netlify/functions/sync.ts` | Netlify Function routed to `/api/sync` — what this repo deploys |
 | `netlify/functions/live.ts` | Netlify Function routed to `/api/live` |
 | `server/routes/api/*.ts` | Nitro-style routes for the deployed fsib.netlify.app build; thin adapters over the same handlers |
@@ -294,7 +288,7 @@ channel: /api/live long-poll”). Keep the two in step.
 ```bash
 npm install
 npm run dev        # http://localhost:8080 — cloud state in .tmp/dev-state.json
-npm test           # 112 tests: store/live/client sync, standalone static-host API fallback, backup validation/restore, CORS and offline e2e, PDF/report layout, WhatsApp templates, new deposit-field round trips, History windows, delete PIN, and save-without-popup
+npm test           # 115 tests: store/live/client sync, standalone static-host API fallback, warm Netlify Blobs token regression, backup validation/restore, CORS and offline e2e, PDF/report layout, WhatsApp templates, new deposit-field round trips, History windows, delete PIN, and save-without-popup
 npm run typecheck  # tsc over src/ and netlify/
 npm run build      # produce public/
 ```

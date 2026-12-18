@@ -1,5 +1,5 @@
-import { getStore } from "@netlify/blobs";
-import { BLOB_KEY, STORE_NAME, createSyncHandler, type BlobAdapter } from "../../../src/lib/store.ts";
+import { createSyncHandler } from "../../../src/lib/store.ts";
+import { createNetlifyBlobAdapter } from "../../../src/lib/netlify-blobs.ts";
 
 /*
   Nitro server route for /api/sync — the file layout used by the deployed
@@ -14,26 +14,7 @@ import { BLOB_KEY, STORE_NAME, createSyncHandler, type BlobAdapter } from "../..
   auto-imports provided by the Nitro runtime.
 */
 
-let store: ReturnType<typeof getStore> | null = null;
-
-function blobs() {
-  if (!store) store = getStore({ name: STORE_NAME, consistency: "strong" });
-  return store;
-}
-
-const adapter: BlobAdapter = {
-  async get() {
-    /* v11 of @netlify/blobs has no getJSON(); the JSON shape is an option on get().
-       A missing key resolves to null, which normalizeState() treats as empty. */
-    return await blobs().get(BLOB_KEY, { type: "json" });
-  },
-  async set(value) {
-    await blobs().setJSON(BLOB_KEY, value);
-  },
-  async del() {
-    await blobs().delete(BLOB_KEY);
-  }
-};
+const adapter = createNetlifyBlobAdapter();
 
 const handler = createSyncHandler(adapter);
 

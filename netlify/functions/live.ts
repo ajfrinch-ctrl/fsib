@@ -1,5 +1,4 @@
-import { getStore } from "@netlify/blobs";
-import { BLOB_KEY, STORE_NAME, type BlobAdapter } from "../../src/lib/store.ts";
+import { createNetlifyBlobAdapter } from "../../src/lib/netlify-blobs.ts";
 import { createLiveHandler, createLiveHub, withLiveNotify } from "../../src/lib/live.ts";
 
 /*
@@ -38,24 +37,7 @@ function envMs(name: string, fallback: number, min: number, max: number): number
   return Math.min(max, Math.max(min, Math.floor(raw)));
 }
 
-let store: ReturnType<typeof getStore> | null = null;
-
-function blobs() {
-  if (!store) store = getStore({ name: STORE_NAME, consistency: "strong" });
-  return store;
-}
-
-const adapter: BlobAdapter = {
-  async get() {
-    return await blobs().get(BLOB_KEY, { type: "json" });
-  },
-  async set(value) {
-    await blobs().setJSON(BLOB_KEY, value);
-  },
-  async del() {
-    await blobs().delete(BLOB_KEY);
-  }
-};
+const adapter = createNetlifyBlobAdapter();
 
 const hub = createLiveHub();
 

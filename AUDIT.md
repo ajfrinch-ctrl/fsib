@@ -175,7 +175,7 @@ CORS `*` এখানে কোনো সুরক্ষা নয় — `curl`
 
 1. **ডুপ্লিকেট কনস্ট্যান্ট:** `✔ fixed` — `RETIRED_SYNC_SETTING_KEYS` এখন শুধু `SYNC_CONFIG`-তে সংজ্ঞায়িত।
 2. **Object URL leak:** `✔ fixed` — `backup()` download-এর পর object URL revoke করে।
-3. **README drift:** `✔ fixed` — README-এ বর্তমান test count 112।
+3. **README drift:** `✔ fixed` — README-এ বর্তমান test count 115।
 4. **Dev-server path check:** `✔ fixed` — `path.resolve` + `path.relative` দিয়ে root-এর বাইরে traversal blocked।
 5. **Save করলেই WhatsApp খোলে:** `✔ fixed` — save automatic share খোলে না; explicit “Send Summary” remaining.
 
@@ -184,7 +184,7 @@ CORS `*` এখানে কোনো সুরক্ষা নয় — `curl`
 ## ৬. যা যাচাই করা হয়েছে
 
 ```
-npm test          → # tests 112  # pass 112  # fail 0
+npm test          → # tests 115  # pass 115  # fail 0
 npm run typecheck → tsc --noEmit, কোনো এরর নেই
 npm run build     → 9 entries published (AUDIT.md / fsib-fix.zip নেই)
 ```
@@ -224,11 +224,17 @@ PDF যাচাই (MuPDF):
 
 ## ৯. ১৮ ডিসেম্বর ২০২৬ follow-up — current branch
 
-- স্থানীয় যাচাই: `npm test` → **112/112 passed**, `npm run typecheck` → clean,
+- স্থানীয় যাচাই: `npm test` → **115/115 passed**, `npm run typecheck` → clean,
   `npm run build` → 9 entries (`AUDIT.md` ও `fsib-fix.zip` বাদ)।
 - Netlify configuration, `/api/sync` ও `/api/live`, API-origin mapping এবং
   `fsib-app` / `state` blob path অপরিবর্তিত। Existing records, trash ও settings
   preserve করা হয়েছে; কোনো cloud write, migration বা production deploy করা হয়নি।
+- Warm Netlify function-এর expired Blobs token (`GET 500`, `Failed to decode
+  token`) fix: `src/lib/netlify-blobs.ts` প্রতি operation-এ fresh store খোলে;
+  Netlify Functions ও Nitro routes উভয়ই এটি ব্যবহার করে। Store name, key,
+  consistency, schema ও existing data অপরিবর্তিত। Regression test-এ fresh
+  invocation context ও token-error propagation যাচাই করা হয়েছে; production
+  deploy ও live verification এখনও pending।
 - অন্য static host-এ uploaded standalone `index.html` existing Netlify API-তে
   fallback করবে; আলাদা database বা Supabase migration তৈরি করা হয়নি।
 - WhatsApp-এ documented lakh-only template behaviour restore করা হয়েছে এবং

@@ -361,6 +361,8 @@ test("every settings section is reachable from the redesigned menu", async () =>
   assert.deepEqual(rows.map((row) => row.dataset.sv),
     ["branch", "target", "template", "security", "backup"],
     "the redesigned menu keeps every settings section reachable");
+  assert.ok(doc.querySelector("#v3OpenSync"), "Sync Status is reachable");
+  assert.ok(doc.querySelector("#v3CopyShare"), "Copy Share Link is reachable");
 
   const openSection = (view, selector) => {
     const row = doc.querySelector(`#settings .v3-menu-row[data-sv="${view}"]`);
@@ -442,29 +444,42 @@ test("the dashboard renders the synced numbers", async () => {
   assert.match(text(doc.querySelector("#sparkHeadVal")), /25,05,000/);
   assert.deepEqual(errors, []);
 });
-test("the settings page has no sync section or sync controls", async () => {
+test("settings exposes cloud status without the retired editable sync settings", async () => {
   const { window, errors } = bootApp({
     records: [day("2026-09-01", "5000", "2026-09-01T09:00:00.000Z")]
   });
   assert.ok(await waitUntil(() => typeof window.nav === "function"));
   window.nav("settings");
-  const panel = window.document.querySelector("#settings");
+  const doc = window.document;
+  const panel = doc.querySelector("#settings");
   const html = panel.innerHTML;
-  assert.equal(window.document.querySelector("#sCloudVersion"), null);
-  assert.equal(window.document.querySelector("#sAutoSync"), null);
-  assert.equal(window.document.querySelector("#sRealtime"), null);
-  assert.equal(window.document.querySelector("#saveSyncCode"), null);
-  assert.equal(window.document.querySelector("#pushCloud"), null);
-  assert.equal(window.document.querySelector("#pullCloud"), null);
-  assert.equal(window.document.querySelector("#cloudSyncStatus"), null);
-  assert.doesNotMatch(html, /Cloud Sync|Cloud endpoint|Real-time endpoint|Save Sync Settings|Auto-sync|Sync Now|Sync history|sJsonbinKey|sBinId/);
-  /* The share-link box was retired with the old sync panel, but the read-only
-     cloud link it used to copy still exists. */
-  assert.equal(window.document.querySelector("#sPublicLink"), null);
+
+  /* The v3 Cloud & Sharing menu is useful, but the old endpoint/auto-sync
+     editor is not still hiding behind it. */
+  assert.ok(doc.querySelector("#v3OpenSync"), "Sync Status remains reachable");
+  assert.ok(doc.querySelector("#v3CopyShare"), "the read-only share link remains reachable");
+  assert.equal(doc.querySelector("#sCloudVersion"), null);
+  assert.equal(doc.querySelector("#sAutoSync"), null);
+  assert.equal(doc.querySelector("#sRealtime"), null);
+  assert.equal(doc.querySelector("#saveSyncCode"), null);
+  assert.equal(doc.querySelector("#pushCloud"), null);
+  assert.equal(doc.querySelector("#pullCloud"), null);
+  assert.equal(doc.querySelector("#cloudSyncStatus"), null);
+  assert.doesNotMatch(html, /Cloud endpoint|Real-time endpoint|Save Sync Settings|Auto-sync|Sync history|sJsonbinKey|sBinId/);
+
+  doc.querySelector("#v3OpenSync").click();
+  assert.ok(doc.querySelector("#syncModal").classList.contains("show"));
+  assert.ok(doc.querySelector("#syncNowBtn"), "an explicit manual sync is still available");
+  assert.match(doc.querySelector("#syncDetails").textContent, /Status:/);
+  assert.match(doc.querySelector("#syncDetails").textContent, /Cloud version:/);
+  assert.equal(doc.querySelector("#sAutoSync"), null, "the status dialog does not add an Auto-sync switch");
+  doc.querySelector("#closeSync").click();
+  assert.equal(doc.querySelector("#syncModal").classList.contains("show"), false);
+
+  assert.equal(doc.querySelector("#sPublicLink"), null);
   assert.equal(window.publicViewUrl(), "https://fsib.netlify.app/?view=1");
   assert.deepEqual(errors, []);
 });
-
 test("the redesigned settings save every shared field and the live template", async () => {
   const { window, errors } = bootApp({ records: [] });
   assert.ok(await waitUntil(() => typeof window.nav === "function"));
@@ -506,7 +521,7 @@ test("the redesigned settings save every shared field and the live template", as
   assert.ok(doc.querySelector("#setPin"), "the app PIN control is available");
   assert.deepEqual(errors, []);
 });
-test("there is no sync status button; an online sync paints the top bar green", async () => {
+test("online sync paints the top bar green without the retired header button", async () => {
   const { window, errors } = bootApp({ holdUpload: true });
   assert.ok(await waitUntil(() => typeof window.updateSyncUI === "function"));
   assert.equal(window.document.querySelector("#syncBtn"), null);
