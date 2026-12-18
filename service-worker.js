@@ -14,7 +14,7 @@
    /api/ is never touched — a cached GET would hand a device a stale cloud
    version, and a stale `version` makes every following write fail. */
 
-const CACHE_NAME = "fsib-branch-marketing-v12";
+const CACHE_NAME = "fsib-branch-marketing-v13";
 
 const APP_SHELL = [
   "./",
