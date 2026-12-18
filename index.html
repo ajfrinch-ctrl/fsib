@@ -1732,8 +1732,8 @@ function savePdf(lines,filename,layout){
     if(pi===0){
       const cards=[
         ['TOTAL DEPOSIT','Tk '+report.summary.deposit],
-        ['PLACES VISITED',report.summary.places],
-        ['ACCOUNTS OPENED',report.summary.accounts],
+        ['PLACES',report.summary.places],
+        ['ACCOUNTS',report.summary.accounts],
         ['ACCOUNT DEPOSIT','Tk '+report.summary.accountDeposit]
       ];
       const gap=8,cardW=(tableW-gap*3)/4,cy=H-134,ch=38;
@@ -3471,7 +3471,33 @@ function isInstalledPWA(){
 if(isInstalledPWA()){
   document.getElementById("installBtn")?.classList.add("hidden");
 }
-/* Single-file edition: service-worker/PWA registration is intentionally omitted. */
+let _swReloaded=false;
+if("serviceWorker" in navigator){
+  window.addEventListener("load",()=>{
+    navigator.serviceWorker
+      .register("./service-worker.js",{scope:"./",updateViaCache:"none"})
+      .then(registration=>{
+        console.log("FSIB Marketing PWA registered:",registration.scope);
+        /* Check for a new build on every launch instead of waiting for the
+           browser's own schedule. */
+        try{registration.update();}catch(e){}
+      })
+      .catch(error=>{
+        console.error("FSIB Marketing PWA registration failed:",error);
+      });
+  });
+  /* A new service worker taking over an already-installed app: reload once so
+     this phone is running the build it just downloaded. This is what breaks the
+     "device B is still running last month's app" loop — an old cache-first
+     worker would otherwise keep serving the stale shell forever. */
+  if(navigator.serviceWorker.controller){
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{
+      if(_swReloaded)return;_swReloaded=true;
+      try{location.reload();}catch(e){}
+    });
+  }
+}
+
 $('#closePdfPreview').onclick=closePdfPreview;
 $('#pdfBackBtn').onclick=closePdfPreview;
 $('#pdfDownloadBtn').onclick=confirmPdfDownload;
