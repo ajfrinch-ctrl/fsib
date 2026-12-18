@@ -312,7 +312,9 @@ details[open] .repsec-chev{transform:rotate(45deg)}
 
 
 /* PDF Preview */
-.pdfpage.pdf-new{background:#fff;color:#1a293d;border:1px solid #cbd5e1;border-radius:10px;padding:12px;aspect-ratio:842/595;min-height:360px;display:flex;flex-direction:column;gap:8px;overflow:hidden;margin-bottom:10px}
+.pdfpreview{overflow:auto;-webkit-overflow-scrolling:touch;max-height:62dvh;width:100%;max-width:100%;border-radius:10px;touch-action:pan-x pan-y pinch-zoom;padding-bottom:4px}
+.pdf-scroll-hint{font:600 10.5px/1.3 var(--font-body);color:var(--muted);margin:0 0 8px;display:flex;align-items:center;gap:5px}
+.pdfpage.pdf-new{background:#fff;color:#1a293d;border:1px solid #cbd5e1;border-radius:10px;padding:12px;min-width:720px;width:100%;aspect-ratio:auto;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:visible;margin-bottom:10px;box-sizing:border-box}
 .pdf-new .pr-page-no{font-size:8px;font-weight:800;color:#64748b;text-align:right}
 .pdf-new .pr-head{background:#0e376f;color:#fff;padding:10px 13px;border-top:3px solid #135dd1;border-radius:6px}.pdf-new .pr-head div{display:flex;flex-direction:column;gap:2px}
 .pdf-new .pr-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.pdf-new .pr-cards>div{background:#edf3fb;border:1px solid #d7e2f1;padding:6px 8px;border-radius:4px}
@@ -648,6 +650,238 @@ body:not(.dark) .v3-ac-row{border-bottom-color:rgba(0,0,0,.06)}
 .v3-ac-meta{flex:1;min-width:0}
 .v3-ac-meta b{display:block;font:700 13.5px/1.2 var(--font-display);color:var(--ink)}
 .v3-ac-meta small{display:block;font:500 11px/1.2 var(--font-body);color:#71717a;margin-top:2px}
+
+/* === v9 UNIFIED LIGHT MODE PALETTE (All Cards Same Clean Design) === */
+body:not(.dark) .pd-card,
+body:not(.dark) .pd-card.latest{
+  background:rgba(255,255,255,.96);
+  border:1px solid rgba(15,23,42,.09);
+  box-shadow:0 8px 22px rgba(15,23,42,.05);
+  color:#0f172a;
+}
+body:not(.dark) .pd-card.latest{
+  border-color:rgba(5,150,105,.38);
+  box-shadow:0 10px 24px rgba(5,150,105,.10);
+}
+body:not(.dark) .pd-card.latest::before{
+  background:radial-gradient(circle at 92% 8%,rgba(16,185,129,.12),transparent 52%);
+}
+body:not(.dark) .pd-card .pd-lbl,
+body:not(.dark) .pd-card.latest .pd-lbl{color:#059669}
+body:not(.dark) .pd-card .pd-sub,
+body:not(.dark) .pd-card.latest .pd-sub{color:#64748b}
+body:not(.dark) .pd-card .pd-amt,
+body:not(.dark) .pd-card.latest .pd-amt{color:#0f172a}
+body:not(.dark) .pd-card .pd-amt span,
+body:not(.dark) .pd-card.latest .pd-amt span{color:#059669}
+body:not(.dark) .pd-card .pd-lac,
+body:not(.dark) .pd-card.latest .pd-lac{color:#059669}
+body:not(.dark) .pd-card .pd-meta,
+body:not(.dark) .pd-card.latest .pd-meta{border-top-color:rgba(15,23,42,.08);color:#475569}
+body:not(.dark) .pd-card .pd-meta b,
+body:not(.dark) .pd-card.latest .pd-meta b{color:#0f172a}
+body:not(.dark) .pd-date{color:#475569}
+body:not(.dark) .pd-split-head span,
+body:not(.dark) .nx-chart-head span{color:#475569}
+body:not(.dark) .pd-split-head strong{color:#334155}
+body:not(.dark) .pd-leg-t{color:#475569}
+body:not(.dark) .pd-split,
+body:not(.dark) .nx-chart-box{
+  background:rgba(255,255,255,.96);
+  border-color:rgba(15,23,42,.09);
+  box-shadow:0 8px 22px rgba(15,23,42,.05);
+}
+body:not(.dark) .nx-chart-head strong{color:#059669}
+
+/* Light-mode fixes for leaked dark cards on Entry, History, Reports & Settings */
+body:not(.dark) .v3-wiz-tabs .estep{
+  background:#fff;border-color:rgba(15,23,42,.10);color:#334155;
+}
+body:not(.dark) .v3-live-summary{
+  background:linear-gradient(145deg,#ecfdf5,#d1fae5);
+  border-color:rgba(5,150,105,.25);color:#064e3b;
+}
+body:not(.dark) .v3-hstats,
+body:not(.dark) .v3-search-row input,
+body:not(.dark) .v3-donut-legend>div,
+body:not(.dark) .v3-rep-grid4>div{
+  background:#fff;border-color:rgba(15,23,42,.09);color:#0f172a;
+  box-shadow:0 4px 14px rgba(15,23,42,.04);
+}
+body:not(.dark) .v3-hsep{background:rgba(15,23,42,.09)}
+body:not(.dark) .v3-rep-hero{
+  background:linear-gradient(145deg,#059669 0%,#047857 65%,#065f46 100%);
+  border-color:rgba(5,150,105,.35);color:#fff;
+  box-shadow:0 12px 28px rgba(5,150,105,.20);
+}
+body:not(.dark) .v3-profile-card{
+  background:linear-gradient(145deg,#ecfdf5,#d1fae5);
+  border-color:rgba(5,150,105,.25);color:#064e3b;
+}
+
+/* === v10 VISUAL-VERIFIED LIGHT MODE FIXES === */
+html:has(body:not(.dark)){background:#f4f6f8 !important}
+body:not(.dark){min-height:100dvh;background-color:#f4f6f8 !important}
+
+/* Make ALL 4 Dashboard cards 100% identical with the soft emerald shine & border in Light Mode */
+body:not(.dark) .pd-card,
+body:not(.dark) .pd-card.latest{
+  background:radial-gradient(circle at 92% 8%,rgba(16,185,129,.13),rgba(255,255,255,.98) 58%) !important;
+  border:1px solid rgba(5,150,105,.36) !important;
+  box-shadow:0 10px 24px rgba(5,150,105,.10) !important;
+  color:#0f172a !important;
+}
+body:not(.dark) .pd-card.latest::before{background:none !important;display:none !important}
+body:not(.dark) .pd-card .pd-lbl,
+body:not(.dark) .pd-card.latest .pd-lbl{color:#059669 !important}
+body:not(.dark) .pd-card .pd-sub,
+body:not(.dark) .pd-card.latest .pd-sub{color:#64748b !important}
+body:not(.dark) .pd-card .pd-amt,
+body:not(.dark) .pd-card.latest .pd-amt{color:#0f172a !important}
+body:not(.dark) .pd-card .pd-amt span,
+body:not(.dark) .pd-card.latest .pd-amt span{color:#059669 !important}
+body:not(.dark) .pd-card .pd-lac,
+body:not(.dark) .pd-card.latest .pd-lac{color:#059669 !important}
+body:not(.dark) .pd-card .pd-meta,
+body:not(.dark) .pd-card.latest .pd-meta{border-top-color:rgba(15,23,42,.08) !important;color:#475569 !important}
+body:not(.dark) .pd-card .pd-meta b,
+body:not(.dark) .pd-card.latest .pd-meta b{color:#0f172a !important}
+
+/* Entry page Light Mode contrast fixes */
+body:not(.dark) .v3-status-pill{
+  color:#047857 !important;
+  background:rgba(16,185,129,.14) !important;
+  border-color:rgba(5,150,105,.30) !important;
+}
+body:not(.dark) .v3-live-summary{
+  background:linear-gradient(145deg,#ecfdf5,#d1fae5) !important;
+  border:1px solid rgba(5,150,105,.25) !important;
+  color:#064e3b !important;
+}
+body:not(.dark) .v3-live-summary span{color:#047857 !important}
+body:not(.dark) .v3-live-summary b{color:#064e3b !important}
+body:not(.dark) .v3-live-summary .v3-ls-sep{background:rgba(5,150,105,.22) !important}
+body:not(.dark) .v3-savebar{
+  background:#ffffff !important;
+  border:1px solid rgba(15,23,42,.10) !important;
+  color:#0f172a !important;
+  box-shadow:0 12px 28px rgba(15,23,42,.10) !important;
+}
+body:not(.dark) .v3-savebar span,
+body:not(.dark) .v3-savebar small{color:#475569 !important}
+body:not(.dark) .v3-savebar b{color:#059669 !important}
+body:not(.dark) .v3-savebar .secondary,
+body:not(.dark) .v3-savebar .outline{
+  background:#f1f5f9 !important;color:#0f172a !important;border-color:rgba(15,23,42,.12) !important;
+}
+body:not(.dark) .v3-profile-card b,
+body:not(.dark) .v3-profile-card strong{color:#064e3b !important}
+body:not(.dark) .v3-profile-card small,
+body:not(.dark) .v3-profile-card span{color:#047857 !important}
+body:not(.dark) .v3-avatar{color:#ffffff !important}
+
+/* === v12 UNIFIED DARK MODE DASHBOARD (Matching Emerald Glow & Border on All 4 Cards) === */
+body.dark .pd-card,
+body.dark .pd-card.latest{
+  background:linear-gradient(145deg,#0f241e 0%,#0b1416 60%,#07090d 100%) !important;
+  border:1px solid rgba(52,211,153,.32) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 12px 28px rgba(16,185,129,.10) !important;
+  color:#fafafa !important;
+}
+body.dark .pd-card::before,
+body.dark .pd-card.latest::before{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 90% 10%,rgba(16,185,129,.22),transparent 54%);
+}
+body.dark .pd-card .pd-lbl,
+body.dark .pd-card.latest .pd-lbl{color:#6ee7b7 !important}
+body.dark .pd-card .pd-sub,
+body.dark .pd-card.latest .pd-sub{color:rgba(236,253,245,.66) !important}
+body.dark .pd-card .pd-amt,
+body.dark .pd-card.latest .pd-amt{color:#fafafa !important}
+body.dark .pd-card .pd-amt span,
+body.dark .pd-card.latest .pd-amt span{color:#34d399 !important}
+body.dark .pd-card .pd-lac,
+body.dark .pd-card.latest .pd-lac{color:#a7f3d0 !important}
+body.dark .pd-card .pd-meta,
+body.dark .pd-card.latest .pd-meta{border-top-color:rgba(255,255,255,.11) !important;color:rgba(236,253,245,.76) !important}
+body.dark .pd-card .pd-meta b,
+body.dark .pd-card.latest .pd-meta b{color:#fafafa !important}
+
+/* === v13 ZERO-SCROLL DUAL FLOW (Deposit + Account Opening) === */
+#dashboard.page{padding:8px 14px 0 !important}
+.nx-dash{gap:8px !important}
+.pd-grid{gap:8px !important}
+.pd-card{padding:10px 11px 8px !important;gap:3px !important;border-radius:18px !important}
+.pd-amt{font-size:18px !important;margin-top:1px !important}
+.pd-meta{margin-top:2px !important;padding-top:5px !important}
+.pd-split{padding:9px 12px !important;border-radius:18px !important}
+.pd-bar{height:6px !important;margin-bottom:7px !important}
+.nx-chart-box{padding:8px 11px 4px !important;border-radius:18px !important}
+.nx-chart-head{margin-bottom:1px !important}
+.nx-chart-head strong.ac-flow-val{color:#38bdf8 !important}
+body:not(.dark) .nx-chart-head strong.ac-flow-val{color:#0284c7 !important}
+
+/* === v14 INTERACTIVE CARD -> DYNAMIC FLOW === */
+.pd-card{cursor:pointer;transition:transform .12s ease,box-shadow .16s ease}
+.pd-card:active{transform:scale(.97)}
+.pd-card .pd-lbl{display:flex;align-items:center;gap:4px;white-space:nowrap;font-size:9.2px}
+.pd-card .pd-act-dot{display:none;width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 auto}
+.pd-card.sel .pd-act-dot{display:inline-block;box-shadow:0 0 7px currentColor}
+body.dark .pd-card.sel{
+  border-color:rgba(52,211,153,.72) !important;
+  box-shadow:0 0 0 1px rgba(52,211,153,.45),0 14px 30px rgba(16,185,129,.22) !important;
+}
+body:not(.dark) .pd-card.sel{
+  border-color:rgba(5,150,105,.78) !important;
+  box-shadow:0 0 0 1.5px rgba(5,150,105,.32),0 12px 26px rgba(5,150,105,.18) !important;
+}
+
+/* === v15 FULL UNIFIED EMERALD THEME (Mix + Both Flow Cards Match 4 KPI Cards) === */
+body.dark .pd-split,
+body.dark .nx-chart-box{
+  position:relative;overflow:hidden;
+  background:radial-gradient(circle at 92% 10%,rgba(16,185,129,.18),transparent 54%),linear-gradient(145deg,#0f241e 0%,#0b1416 62%,#07090d 100%) !important;
+  border:1px solid rgba(52,211,153,.32) !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),0 12px 28px rgba(16,185,129,.10) !important;
+}
+body.dark .pd-split-head span,
+body.dark .nx-chart-head span{color:#6ee7b7 !important}
+body.dark .pd-split-head strong{color:rgba(236,253,245,.74) !important}
+body.dark .pd-leg-t{color:rgba(236,253,245,.70) !important}
+body.dark .pd-leg b{color:#fafafa !important}
+
+body:not(.dark) .pd-split,
+body:not(.dark) .nx-chart-box{
+  position:relative;overflow:hidden;
+  background:radial-gradient(circle at 92% 8%,rgba(16,185,129,.13),rgba(255,255,255,.98) 58%) !important;
+  border:1px solid rgba(5,150,105,.36) !important;
+  box-shadow:0 10px 24px rgba(5,150,105,.10) !important;
+}
+body:not(.dark) .pd-split-head span,
+body:not(.dark) .nx-chart-head span{color:#059669 !important}
+body:not(.dark) .pd-split-head strong{color:#334155 !important}
+body:not(.dark) .pd-leg-t{color:#475569 !important}
+body:not(.dark) .pd-leg b{color:#0f172a !important}
+
+/* === v16 ALWAYS-BANGLADESHI DD/MM/YYYY DATE PICKER === */
+.bd-date-wrap{position:relative;display:inline-flex;align-items:center}
+.bd-date-pill{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-width:146px;height:40px;padding:0 12px;border-radius:12px;
+  background:rgba(255,255,255,.06);border:1px solid rgba(52,211,153,.32);
+  color:#fafafa;font:700 13.5px/1 var(--font-display);font-variant-numeric:tabular-nums;
+  pointer-events:none;
+}
+.bd-date-pill svg{width:16px;height:16px;color:#34d399;flex:0 0 auto}
+body:not(.dark) .bd-date-pill{
+  background:#f8fafc;border-color:rgba(5,150,105,.38);color:#0f172a;
+}
+body:not(.dark) .bd-date-pill svg{color:#059669}
+.bd-date-native{
+  position:absolute !important;inset:0 !important;width:100% !important;height:100% !important;
+  opacity:0 !important;cursor:pointer !important;border:0 !important;padding:0 !important;margin:0 !important;
+}
 </style>
 </head>
 <body class="dark">
@@ -696,12 +930,12 @@ body:not(.dark) .v3-ac-row{border-bottom-color:rgba(0,0,0,.06)}
 </div>
 
 <div class="modal" id="pdfModal">
-  <div class="modalbox modal-scroll">
+  <div class="modalbox modal-scroll" style="max-width:min(900px,100%)">
     <div class="sectionhead" style="margin-top:0">
       <div><h2 id="pdfPreviewTitle">Report Preview</h2><span class="small" id="pdfPreviewMeta"></span></div>
       <button class="outline" id="closePdfPreview" type="button">×</button>
     </div>
-    <div id="pdfPreviewBody" class="pdfpreview"></div>
+    <p class="pdf-scroll-hint">↔ Swipe left/right &amp; ↕ up/down to inspect the full report</p><div id="pdfPreviewBody" class="pdfpreview"></div>
     <div class="actions">
       <button class="primary" id="pdfDownloadBtn" type="button">⬇ Download PDF</button>
       <button class="outline" id="pdfBackBtn" type="button">Back</button>
@@ -935,11 +1169,20 @@ function theme(){let dark=settings.theme!=='light';document.body.classList.toggl
 function nav(page){if(page==='entry') renderEntry();if(page==='history')renderHistory();if(page==='reports')renderReports();if(page==='settings'){_setView='menu';renderSettings();}if(page==='dashboard')renderDashboard();$$('.page').forEach(x=>x.classList.toggle('active',x.id===page));$$('.nav button').forEach(x=>{const on=x.dataset.page===page;x.classList.toggle('active',on);if(on)x.setAttribute('aria-current','page');else x.removeAttribute('aria-current')});window.scrollTo(0,0)}$$('.nav button').forEach(b=>b.onclick=()=>nav(b.dataset.page));
 let _dashPeriod='today';
 let _sparkSel=-1;
-function buildSparkSvg(vals,labels,todayIdx,selIdx){
-  const W=320,H=78,px=16,py=12,bw=W-px*2,bh=H-py*2-10;
+let _acSparkSel=-1;
+let _dashSel='latest';
+function buildSparkSvg(vals,labels,todayIdx,selIdx,opts){
+  opts=opts||{};
+  const idP=opts.id||'nx';
+  const c1=opts.c1||'#059669',c2=opts.c2||'#34d399',c3=opts.c3||'#fbbf24';
+  const areaCol=opts.area||'#10b981';
+  const actCol=opts.act||'#fbbf24';
+  const actGlow=opts.actGlow||'rgba(251,191,36,.24)';
+  const W=320,H=opts.h||62,px=14,py=9,bw=W-px*2,bh=H-py*2-9;
   const mx=Math.max(1,...vals);
+  const n=vals.length;
   const pts=vals.map((v,i)=>{
-    const x=px+(i/(vals.length-1))*bw;
+    const x=n===1?(W/2):(px+(i/(n-1))*bw);
     const y=py+(1-(v/mx))*bh;
     return [x,y,v];
   });
@@ -949,38 +1192,46 @@ function buildSparkSvg(vals,labels,todayIdx,selIdx){
     d+=' C '+cx.toFixed(1)+' '+pts[i][1].toFixed(1)+', '+cx.toFixed(1)+' '+pts[i+1][1].toFixed(1)+', '+pts[i+1][0].toFixed(1)+' '+pts[i+1][1].toFixed(1);
   }
   const base=(py+bh+2).toFixed(1);
-  const area=d+' L '+pts[pts.length-1][0].toFixed(1)+' '+base+' L '+pts[0][0].toFixed(1)+' '+base+' Z';
+  const area=n>1?(d+' L '+pts[pts.length-1][0].toFixed(1)+' '+base+' L '+pts[0][0].toFixed(1)+' '+base+' Z'):'';
   const activeIdx=(selIdx>=0&&selIdx<pts.length)?selIdx:todayIdx;
-  const guide=selIdx>=0?`<line x1="${pts[selIdx][0].toFixed(1)}" y1="${py-4}" x2="${pts[selIdx][0].toFixed(1)}" y2="${base}" stroke="rgba(251,191,36,.42)" stroke-width="1" stroke-dasharray="2 3"/>`:'';
+  const guide=selIdx>=0?`<line x1="${pts[selIdx][0].toFixed(1)}" y1="${py-3}" x2="${pts[selIdx][0].toFixed(1)}" y2="${base}" stroke="${actGlow}" stroke-width="1.2" stroke-dasharray="2 3"/>`:'';
   const dots=pts.map((p,i)=>{
     const isAct=i===activeIdx;
-    const r=isAct?4.2:(p[2]>0?2.6:1.8);
-    const fill=isAct?'#fbbf24':(p[2]>0?'#34d399':'rgba(255,255,255,.22)');
-    const glow=isAct?`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8.5" fill="rgba(251,191,36,.24)"/>`:'';
+    const showDot=n<=10||isAct||p[2]>0;
+    if(!showDot)return '';
+    const r=isAct?3.8:(n>12?(p[2]>0?1.8:0):(p[2]>0?2.4:1.7));
+    const fill=isAct?actCol:(p[2]>0?c2:'rgba(148,163,184,.35)');
+    const glow=isAct?`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="7.5" fill="${actGlow}"/>`:'';
     return glow+`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${r}" fill="${fill}"/>`;
   }).join('');
-  const lbls=pts.map((p,i)=>`<text x="${p[0].toFixed(1)}" y="${H-1}" text-anchor="middle" fill="${i===activeIdx?'#fbbf24':'#71717a'}" font-size="9" font-weight="${i===activeIdx?'700':'600'}" font-family="Inter,system-ui,sans-serif">${labels[i]}</text>`).join('');
+  // Sparse labels when >10 points so they never overlap
+  const labelStep=n<=8?1:Math.ceil((n-1)/5);
+  const lbls=pts.map((p,i)=>{
+    const showLbl=(i===0||i===n-1||i%labelStep===0);
+    if(!showLbl)return '';
+    return `<text x="${p[0].toFixed(1)}" y="${H-1}" text-anchor="middle" fill="${i===activeIdx?actCol:'#71717a'}" font-size="8.5" font-weight="${i===activeIdx?'700':'600'}" font-family="Inter,system-ui,sans-serif">${labels[i]}</text>`;
+  }).join('');
   const hits=pts.map((p,i)=>{
-    const step=bw/(pts.length-1);
+    const step=n>1?bw/(n-1):bw;
     const rx=Math.max(0,p[0]-step/2);
     return `<rect class="spark-hit" data-si="${i}" x="${rx.toFixed(1)}" y="0" width="${step.toFixed(1)}" height="${H}" fill="transparent" style="cursor:pointer"/>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" class="nx-spark" role="img" aria-label="7-day deposit flow chart">
+  return `<svg viewBox="0 0 ${W} ${H}" class="nx-spark" role="img" aria-label="${esc(opts.aria||'Flow chart')}">
     <defs>
-      <linearGradient id="nxAreaG" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#10b981" stop-opacity="0.34"/>
-        <stop offset="100%" stop-color="#10b981" stop-opacity="0"/>
+      <linearGradient id="${idP}AreaG" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${areaCol}" stop-opacity="0.32"/>
+        <stop offset="100%" stop-color="${areaCol}" stop-opacity="0"/>
       </linearGradient>
-      <linearGradient id="nxLineG" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#059669"/>
-        <stop offset="70%" stop-color="#34d399"/>
-        <stop offset="100%" stop-color="#fbbf24"/>
+      <linearGradient id="${idP}LineG" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="${c1}"/>
+        <stop offset="70%" stop-color="${c2}"/>
+        <stop offset="100%" stop-color="${c3}"/>
       </linearGradient>
     </defs>
-    <line x1="${px}" y1="${base}" x2="${W-px}" y2="${base}" stroke="rgba(255,255,255,.07)" stroke-dasharray="3 4"/>
+    <line x1="${px}" y1="${base}" x2="${W-px}" y2="${base}" stroke="rgba(148,163,184,.16)" stroke-dasharray="3 4"/>
     ${guide}
-    <path d="${area}" fill="url(#nxAreaG)"/>
-    <path d="${d}" fill="none" stroke="url(#nxLineG)" stroke-width="2.2" stroke-linecap="round"/>
+    ${area?`<path d="${area}" fill="url(#${idP}AreaG)"/>`:''}
+    ${n>1?`<path d="${d}" fill="none" stroke="url(#${idP}LineG)" stroke-width="2.1" stroke-linecap="round"/>`:''}
     ${dots}
     ${lbls}
     ${hits}
@@ -992,6 +1243,7 @@ function renderDashboard(){
   const p2=n=>String(n).padStart(2,'0');
   const dayOf=d=>new Date(d+'T12:00');
   const shift=(d,n)=>{const x=dayOf(d);x.setDate(x.getDate()+n);return x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate())};
+  const dateSeq=(a,b)=>{const arr=[];let cur=a;let guard=0;while(cur<=b&&guard++<65){arr.push(cur);cur=shift(cur,1);}return arr;};
   const inRange=(a,b)=>records.filter(r=>r.date>=a&&r.date<=b);
   const sum=a=>a.reduce((x,r)=>x+total(r),0);
   const acOf=a=>a.reduce((x,r)=>x+accountsCount(r),0);
@@ -1001,9 +1253,9 @@ function renderDashboard(){
   const trOf=a=>a.reduce((x,r)=>x+num(r.clearing)+num(r.rtgs)+num(r.npsb),0);
   const agOf=a=>a.reduce((x,r)=>x+agentTotal(r),0);
 
-  // Latest saved day (most recent record by date)
   const latestRec=[...records].sort((a,b)=>b.date.localeCompare(a.date))[0]||null;
   const w=weekRange(t);
+  const monthStart=t.slice(0,7)+'-01';
   const monthRows=records.filter(r=>r.date.slice(0,7)===t.slice(0,7));
   const weekRows=inRange(w.start,w.end);
   const d30Rows=inRange(shift(t,-29),t);
@@ -1012,26 +1264,57 @@ function renderDashboard(){
   const cards=[
     {key:'latest',title:'Latest Day',sub:latestRec?dateDMY(latestRec.date):'No entry',rows:latestRows},
     {key:'week',title:'This Week',sub:dateDMY(w.start).slice(0,5)+'–'+dateDMY(w.end).slice(0,5),rows:weekRows},
-    {key:'month',title:'This Month',sub:new Date(t.slice(0,7)+'-01T12:00').toLocaleDateString('en-GB',{month:'short',year:'numeric'}),rows:monthRows},
+    {key:'month',title:'This Month',sub:new Date(monthStart+'T12:00').toLocaleDateString('en-GB',{month:'short',year:'numeric'}),rows:monthRows},
     {key:'d30',title:'Last 30 Days',sub:shift(t,-29).slice(8)+'/'+shift(t,-29).slice(5,7)+'–'+dateDMY(t).slice(0,5),rows:d30Rows}
   ];
+
+  // Dynamic Mix & Flow window based on tapped card
+  let mixTitle='Latest Day Mix',mixRows=latestRows,flowTitle='7-Day Flow',acFlowTitle='7-Day A/C Opening',dayKeys=[];
+  if(_dashSel==='week'){
+    mixTitle='This Week Mix';mixRows=weekRows;
+    flowTitle='This Week Flow';acFlowTitle='This Week A/C Opening';
+    dayKeys=dateSeq(w.start,w.end);
+  }else if(_dashSel==='month'){
+    mixTitle='This Month Mix';mixRows=monthRows;
+    flowTitle='This Month Flow';acFlowTitle='This Month A/C Opening';
+    dayKeys=dateSeq(monthStart,t);
+  }else if(_dashSel==='d30'){
+    mixTitle='30-Day Mix';mixRows=d30Rows;
+    flowTitle='30-Day Flow';acFlowTitle='30-Day A/C Opening';
+    dayKeys=dateSeq(shift(t,-29),t);
+  }else{
+    const endKey=latestRec?latestRec.date:t;
+    mixTitle=latestRec?'Latest Day Mix ('+dateDMY(latestRec.date).slice(0,5)+')':'Latest Day Mix';
+    mixRows=latestRows;
+    flowTitle='7-Day Flow';acFlowTitle='7-Day A/C Opening';
+    dayKeys=dateSeq(shift(endKey,-6),endKey);
+  }
 
   const monthDep=sum(monthRows);
   const target=num(settings.target);
   const pct=target>0?Math.min(100,Math.round(monthDep/target*100)):0;
 
-  // Channel split for This Month
-  const mCash=cashOf(monthRows),mTr=trOf(monthRows),mAg=agOf(monthRows);
+  const mCash=cashOf(mixRows),mTr=trOf(mixRows),mAg=agOf(mixRows);
   const mMixTot=mCash+mTr+mAg;
   const cPct=mMixTot>0?(mCash/mMixTot*100):0;
   const tPct=mMixTot>0?(mTr/mMixTot*100):0;
   const aPct=mMixTot>0?(mAg/mMixTot*100):0;
 
-  // 7-day spline data
-  const dayKeys=[];for(let i=6;i>=0;i--)dayKeys.push(shift(t,-i));
+  const dayNames=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const labels=dayKeys.map(k=>dayKeys.length<=8?['S','M','T','W','T','F','S'][dayOf(k).getDay()]:k.slice(8,10));
   const vals=dayKeys.map(k=>{const r=records.find(z=>z.date===k);return r?total(r):0});
-  const labels=dayKeys.map(k=>['S','M','T','W','T','F','S'][dayOf(k).getDay()]);
-  const week7Sum=vals.reduce((a,b)=>a+b,0);
+  const flowSum=vals.reduce((a,b)=>a+b,0);
+  const acVals=dayKeys.map(k=>{const r=records.find(z=>z.date===k);return r?accountsCount(r):0});
+  const acDepVals=dayKeys.map(k=>{const r=records.find(z=>z.date===k);return r?accountsTotal(r):0});
+  const acFlowSum=acVals.reduce((a,b)=>a+b,0);
+  const acFlowDepSum=acDepVals.reduce((a,b)=>a+b,0);
+  const lastIdx=Math.max(0,dayKeys.length-1);
+
+  if(_sparkSel>=dayKeys.length)_sparkSel=-1;
+  if(_acSparkSel>=dayKeys.length)_acSparkSel=-1;
+
+  const depOpts={id:'nxDep',c1:'#059669',c2:'#34d399',c3:'#fbbf24',area:'#10b981',act:'#fbbf24',actGlow:'rgba(251,191,36,.24)',h:62,aria:flowTitle};
+  const acOpts={id:'nxAc',c1:'#0284c7',c2:'#38bdf8',c3:'#a78bfa',area:'#38bdf8',act:'#38bdf8',actGlow:'rgba(56,189,248,.24)',h:62,aria:acFlowTitle};
 
   $('#dashboard').innerHTML=`
   <div class="nx-dash">
@@ -1043,9 +1326,10 @@ function renderDashboard(){
     <section class="pd-grid" aria-label="Deposit summary">
       ${cards.map(c=>{
         const dep=sum(c.rows),vis=visOf(c.rows),ac=acOf(c.rows);
-        return `<article class="pd-card ${c.key==='latest'?'latest':''}">
+        const isSel=_dashSel===c.key;
+        return `<article class="pd-card c-${c.key}${c.key==='latest'?' latest':''}${isSel?' sel':''}" data-dsel="${c.key}" role="button" tabindex="0" aria-pressed="${isSel?'true':'false'}">
           <div class="pd-top">
-            <span class="pd-lbl">${c.title}</span>
+            <span class="pd-lbl"><i class="pd-act-dot"></i>${c.title}</span>
             <span class="pd-sub">${esc(c.sub)}</span>
           </div>
           <div class="pd-amt"><span>৳</span>${money(dep)}</div>
@@ -1059,10 +1343,10 @@ function renderDashboard(){
       }).join('')}
     </section>
 
-    <section class="pd-split" aria-label="This month channel breakdown">
+    <section class="pd-split" aria-label="Channel breakdown">
       <div class="pd-split-head">
-        <span>This Month Mix</span>
-        <strong>${monthRows.length} day${monthRows.length===1?'':'s'} · A/C Dep ৳ ${money(acDepOf(monthRows))}</strong>
+        <span>${esc(mixTitle)}</span>
+        <strong>${mixRows.length} day${mixRows.length===1?'':'s'} · A/C Dep ৳ ${money(acDepOf(mixRows))}</strong>
       </div>
       <div class="pd-bar">
         ${cPct>0?`<div class="b-cash" style="width:${cPct.toFixed(1)}%"></div>`:''}
@@ -1076,27 +1360,61 @@ function renderDashboard(){
       </div>
     </section>
 
-    <section class="nx-chart-box" aria-label="7-day deposit flow">
+    <section class="nx-chart-box" aria-label="${esc(flowTitle)}">
       <div class="nx-chart-head">
-        <span id="sparkHeadLbl">${_sparkSel>=0?dateDMY(dayKeys[_sparkSel])+' ('+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dayOf(dayKeys[_sparkSel]).getDay()]+')':'7-Day Flow'}</span>
-        <strong id="sparkHeadVal">৳ ${money(_sparkSel>=0?vals[_sparkSel]:week7Sum)}${_sparkSel>=0?' · '+lac(vals[_sparkSel]):''}</strong>
+        <span id="sparkHeadLbl">${_sparkSel>=0?dateDMY(dayKeys[_sparkSel])+' ('+dayNames[dayOf(dayKeys[_sparkSel]).getDay()]+')':flowTitle}</span>
+        <strong id="sparkHeadVal">৳ ${money(_sparkSel>=0?vals[_sparkSel]:flowSum)}${_sparkSel>=0?' · '+lac(vals[_sparkSel]):''}</strong>
       </div>
-      <div id="sparkWrap">${buildSparkSvg(vals,labels,6,_sparkSel)}</div>
+      <div id="sparkWrap">${buildSparkSvg(vals,labels,lastIdx,_sparkSel,depOpts)}</div>
+    </section>
+
+    <section class="nx-chart-box" aria-label="${esc(acFlowTitle)}">
+      <div class="nx-chart-head">
+        <span id="acSparkHeadLbl">${_acSparkSel>=0?dateDMY(dayKeys[_acSparkSel])+' ('+dayNames[dayOf(dayKeys[_acSparkSel]).getDay()]+')':acFlowTitle}</span>
+        <strong id="acSparkHeadVal" class="ac-flow-val">${_acSparkSel>=0?acVals[_acSparkSel]+' A/C · ৳ '+money(acDepVals[_acSparkSel]):acFlowSum+' A/C · ৳ '+money(acFlowDepSum)}</strong>
+      </div>
+      <div id="acSparkWrap">${buildSparkSvg(acVals,labels,lastIdx,_acSparkSel,acOpts)}</div>
     </section>
   </div>`;
-  const bindSpark=()=>{
+
+  // Tap any of the 4 cards to dynamically switch Mix + Deposit Flow + A/C Opening Flow
+  $$('#dashboard .pd-card[data-dsel]').forEach(card=>{
+    const pick=()=>{
+      _dashSel=card.dataset.dsel;
+      _sparkSel=-1;
+      _acSparkSel=-1;
+      renderDashboard();
+    };
+    card.onclick=pick;
+    card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
+  });
+
+  const bindDepSpark=()=>{
     $$('#sparkWrap .spark-hit').forEach(el=>{
       el.onclick=()=>{
         const idx=+el.dataset.si;
         _sparkSel=(_sparkSel===idx)?-1:idx;
         const lbl=$('#sparkHeadLbl'),val=$('#sparkHeadVal'),wrap=$('#sparkWrap');
-        if(lbl)lbl.textContent=_sparkSel>=0?dateDMY(dayKeys[_sparkSel])+' ('+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dayOf(dayKeys[_sparkSel]).getDay()]+')':'7-Day Flow';
-        if(val)val.textContent='৳ '+money(_sparkSel>=0?vals[_sparkSel]:week7Sum)+(_sparkSel>=0?' · '+lac(vals[_sparkSel]):'');
-        if(wrap){wrap.innerHTML=buildSparkSvg(vals,labels,6,_sparkSel);bindSpark();}
+        if(lbl)lbl.textContent=_sparkSel>=0?dateDMY(dayKeys[_sparkSel])+' ('+dayNames[dayOf(dayKeys[_sparkSel]).getDay()]+')':flowTitle;
+        if(val)val.textContent='৳ '+money(_sparkSel>=0?vals[_sparkSel]:flowSum)+(_sparkSel>=0?' · '+lac(vals[_sparkSel]):'');
+        if(wrap){wrap.innerHTML=buildSparkSvg(vals,labels,lastIdx,_sparkSel,depOpts);bindDepSpark();}
       };
     });
   };
-  bindSpark();
+  const bindAcSpark=()=>{
+    $$('#acSparkWrap .spark-hit').forEach(el=>{
+      el.onclick=()=>{
+        const idx=+el.dataset.si;
+        _acSparkSel=(_acSparkSel===idx)?-1:idx;
+        const lbl=$('#acSparkHeadLbl'),val=$('#acSparkHeadVal'),wrap=$('#acSparkWrap');
+        if(lbl)lbl.textContent=_acSparkSel>=0?dateDMY(dayKeys[_acSparkSel])+' ('+dayNames[dayOf(dayKeys[_acSparkSel]).getDay()]+')':acFlowTitle;
+        if(val)val.textContent=_acSparkSel>=0?(acVals[_acSparkSel]+' A/C · ৳ '+money(acDepVals[_acSparkSel])):(acFlowSum+' A/C · ৳ '+money(acFlowDepSum));
+        if(wrap){wrap.innerHTML=buildSparkSvg(acVals,labels,lastIdx,_acSparkSel,acOpts);bindAcSpark();}
+      };
+    });
+  };
+  bindDepSpark();
+  bindAcSpark();
 }
 function accountRow(a={}){
   const cats=[['Savings','s'],['Current','c'],['MTDR','m'],['DPS / Other','d']];
@@ -1152,7 +1470,10 @@ function renderEntry(record){
       <div class="v3-group">
         <div class="v3-row-field">
           <div class="v3-rf-meta"><b>Report Date</b><small>DD/MM/YYYY shown across reports</small></div>
-          <div class="v3-rf-ctrl"><input id="date" type="date" max="${today()}" value="${record.date||today()}"></div>
+          <div class="v3-rf-ctrl bd-date-wrap">
+            <div class="bd-date-pill" id="dateDisplay" aria-hidden="true"><span>${dateDMY(record.date||today())}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg></div>
+            <input id="date" type="date" class="bd-date-native" max="${today()}" value="${record.date||today()}" aria-label="Report Date">
+          </div>
         </div>
         <div class="v3-row-field">
           <div class="v3-rf-meta"><b>Places Visited</b><small>Marketing spots covered today</small></div>
@@ -1216,6 +1537,9 @@ function renderEntry(record){
     </div>
   </form>`;
   bindEntry();
+  const syncBDDate=()=>{const d=$('#date'),dd=$('#dateDisplay span');if(d&&dd)dd.textContent=dateDMY(d.value||today());};
+  const _dEl=$('#date');if(_dEl){_dEl.addEventListener('input',syncBDDate);_dEl.addEventListener('change',syncBDDate);_dEl.addEventListener('click',()=>{try{if(_dEl.showPicker)_dEl.showPicker();}catch(_){}});}
+  syncBDDate();
   switchEntryTab('date');
   calcEntry();
 }
@@ -1796,24 +2120,41 @@ function savePdf(lines,filename,layout){
       if(line&&pdfTextWidth(next,bold?'Helvetica-Bold':'Helvetica',size,0)>maxWidth){out.push(line);line=word}else line=next}
     if(line)out.push(line);return out.length?out:[''];
   };
-  const widths=[48,48,92,92,76,76,84,270],tableW=widths.reduce((a,b)=>a+b,0);
+  const widths=[44,42,86,86,72,72,78,306],tableW=widths.reduce((a,b)=>a+b,0);
   const xPos=[];let px=LEFT;widths.forEach(w=>{xPos.push(px);px+=w});
   const stamp=layout&&layout.stamp?layout.stamp:pdfStamp(),pages=[];
-  let pageRows=[],pageIndex=0;
-  const firstTop=448,otherTop=520,bottom=42,headH=26;
-  function rowHeight(row){
-    const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
-    return Math.max(22,accountLines.length*9+10);
+  const firstTop=448,otherTop=520,bottom=42;
+  // Auto-pick compact typography so any full monthly report (up to 31 days) fits cleanly on 1 page
+  const presets=[
+    {headH:25,totH:24,font:7.0,acFont:6.9,lineH:9.0,pad:8,minH:20,baseY:13},
+    {headH:22,totH:20,font:6.6,acFont:6.5,lineH:8.0,pad:5.5,minH:15.5,baseY:10.5},
+    {headH:20,totH:18,font:6.2,acFont:6.1,lineH:7.1,pad:4,minH:13.2,baseY:9.0},
+    {headH:18,totH:16,font:5.8,acFont:5.7,lineH:6.5,pad:2.8,minH:11.2,baseY:7.8},
+    {headH:17,totH:15,font:5.4,acFont:5.3,lineH:6.0,pad:2.0,minH:9.8,baseY:6.8}
+  ];
+  let cfg=presets[0];
+  const calcRowH=(row,c)=>{
+    const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-12,c.acFont));
+    return Math.max(c.minH,accountLines.length*c.lineH+c.pad);
+  };
+  for(const p of presets){
+    const sumH=report.rows.reduce((s,row)=>s+calcRowH(row,p),0);
+    if(sumH<=firstTop-bottom-p.headH-p.totH-2){cfg=p;break;}
+    cfg=p;
   }
+  const headH=cfg.headH,totH=cfg.totH;
+  function rowHeight(row){return calcRowH(row,cfg);}
   const baseRowsHeight=report.rows.reduce((sum,row)=>sum+rowHeight(row),0);
   const sparseExtra=report.rows.length>=1&&report.rows.length<=12
-    ?Math.max(0,Math.min(18,(firstTop-bottom-headH-28-baseRowsHeight)/report.rows.length)):0;
+    ?Math.max(0,Math.min(18,(firstTop-bottom-headH-totH-6-baseRowsHeight)/report.rows.length)):0;
   function packRows(){
-    let current=[],used=0,available=firstTop-bottom-headH-25;
+    const availFirst=firstTop-bottom-headH-totH-2;
+    if(baseRowsHeight<=availFirst){pages.push(report.rows.slice());return;}
+    let current=[],used=0,available=availFirst;
     report.rows.forEach(row=>{
-      const h=rowHeight(row)+(pages.length===0?sparseExtra:0);
-      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom-headH-25}
-      current.push(row);used+=rowHeight(row)+(pages.length===0?sparseExtra:0);
+      const h=rowHeight(row);
+      if(current.length&&used+h>available){pages.push(current);current=[];used=0;available=otherTop-bottom-headH-totH-2}
+      current.push(row);used+=h;
     });
     if(current.length||!pages.length)pages.push(current);
   }
@@ -1860,25 +2201,25 @@ function savePdf(lines,filename,layout){
     c+=rule(LEFT,y-headH,LEFT+tableW,y-headH,ACCENT,.7);
     y-=headH;
     rows.forEach((row,ri)=>{
-      const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-14,7.1));
-      const h=Math.max(22,accountLines.length*9+10)+(pi===0?sparseExtra:0);
+      const accountLines=(row[7]||[]).flatMap(v=>wrap(v,widths[7]-12,cfg.acFont));
+      const h=Math.max(cfg.minH,accountLines.length*cfg.lineH+cfg.pad)+(pi===0?sparseExtra:0);
       if(ri%2===1)c+=rect(LEFT,y-h,tableW,h,ALT);
       const values=row.slice(0,7);
       values.forEach((v,i)=>{
-        const size=i===0?7.2:7.0,tw=pdfTextWidth(v,'Helvetica',size,0);
-        const tx=i===0?xPos[i]+7:xPos[i]+widths[i]-7-tw;
-        c+=text(tx,y-14,v,size,i===0,INK);
+        const size=i===0?cfg.font+0.2:cfg.font,tw=pdfTextWidth(v,'Helvetica',size,0);
+        const tx=i===0?xPos[i]+6:xPos[i]+widths[i]-6-tw;
+        c+=text(tx,y-cfg.baseY,v,size,i===0,INK);
       });
-      accountLines.forEach((v,j)=>c+=text(xPos[7]+7,y-14-j*9,v,7.1,false,INK));
+      accountLines.forEach((v,j)=>c+=text(xPos[7]+6,y-cfg.baseY-j*cfg.lineH,v,cfg.acFont,false,INK));
       c+=rule(LEFT,y-h,LEFT+tableW,y-h);
       y-=h;
     });
     if(pi===totalPages-1&&report.total.length){
-      const h=25;c+=rect(LEFT,y-h,tableW,h,PALE);
+      const h=totH;c+=rect(LEFT,y-h,tableW,h,PALE);
       report.total.forEach((v,i)=>{
-        const size=7.1,tw=pdfTextWidth(v,'Helvetica-Bold',size,0);
-        const tx=i===0?xPos[i]+7:xPos[i]+widths[i]-7-tw;
-        c+=text(tx,y-16,v,size,true,BLUE);
+        const size=cfg.font+0.1,tw=pdfTextWidth(v,'Helvetica-Bold',size,0);
+        const tx=i===0?xPos[i]+6:xPos[i]+widths[i]-6-tw;
+        c+=text(tx,y-Math.max(10,h*0.64),v,size,true,BLUE);
       });
       c+=rule(LEFT,y-h,LEFT+tableW,y-h,ACCENT,.9);y-=h;
     }
@@ -2020,7 +2361,7 @@ function packStatement(header,rowGroups,perPage){
 function statementLines(ref, type){
   type=statementKind(type);
   const cols=statementColumns();
-  const dates=periodDates(type, ref).filter(date=>records.some(r=>r&&r.date===date));
+  const dates=periodDates(type, ref).filter(date=>{const r=records.find(x=>x&&x.date===date);return r&&(total(r)>0||num(r.places)>0||accountsCount(r)>0||accountsTotal(r)>0);});
   const title=periodTitle(type, ref||today());
   const rule=cols.map(c=>'-'.repeat(c.width)).join(' ');
   const wanted={};dates.forEach(d=>{wanted[d]=true});
@@ -2113,23 +2454,8 @@ function previewPDF(lines,filename,title,layout){
   _pdfPending={lines,filename,layout:layout||null};
   const report=parseStatementForPdf(lines),stamp=pdfStamp();
   _pdfPending.layout=_pdfPending.layout?Object.assign({},_pdfPending.layout,{stamp}):null;
-  const chunks=[];let current=[],used=0,available=448-42-26-25;
-  const previewRowHeight=row=>{
-    let count=0;
-    (row[7]||[]).forEach(value=>{
-      const words=String(value||'').split(/\s+/).filter(Boolean);let line='';
-      words.forEach(word=>{const next=line?line+' '+word:word;
-        if(line&&pdfTextWidth(next,'Helvetica',7.1,0)>256){count++;line=word}else line=next});
-      if(line)count++;
-    });
-    return Math.max(22,count*9+10);
-  };
-  report.rows.forEach(row=>{
-    const h=previewRowHeight(row);
-    if(current.length&&used+h>available){chunks.push(current);current=[];used=0;available=520-42-26-25}
-    current.push(row);used+=h;
-  });
-  if(current.length||!chunks.length)chunks.push(current);
+  // Keep monthly report preview on 1 single page (matching the auto-fitted PDF)
+  const chunks=[report.rows.slice()];
   $('#pdfPreviewTitle').textContent=title||'Report Preview';
   $('#pdfPreviewMeta').textContent=filename+' · '+chunks.length+' page'+(chunks.length>1?'s':'')+' · '+report.rows.length+' dates';
   const cards=[['TOTAL DEPOSIT','Tk '+report.summary.deposit],['PLACES VISITED',report.summary.places],
