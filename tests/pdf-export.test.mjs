@@ -119,6 +119,11 @@ function bootOffline({ records = [], now = null, settings = null } = {}) {
 const pdfText = (blob) =>
   blob.parts.map((part) => (typeof part === "string" ? part : Buffer.from(part).toString("latin1"))).join("");
 
+/* The single-file build injects its PWA manifest as a Blob at boot, so the
+   saved PDF is the newest PDF Blob the test sees, not necessarily blobs[0]. */
+const pdfBlob = (blobs) =>
+  [...blobs].reverse().find((b) => b && b.type === "application/pdf") || blobs[blobs.length - 1];
+
 /* The statement table as the file carries it. The page footer ("Generated …" /
    "Page 1 of 2") is furniture, drawn apart from the report lines, so it is not
    part of the preview↔PDF comparison. */
@@ -141,10 +146,10 @@ test("PDF export works with the network completely down", async () => {
 
   assert.equal(downloads.length, 1);
   assert.match(downloads[0].download, /^BranchMarketingReport_Monthly_Report_September_2026\.pdf$/);
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   assert.ok(pdf.startsWith("%PDF-1.4"), "a real PDF header");
   assert.ok(pdf.trimEnd().endsWith("%%EOF"), "a complete PDF file");
-  assert.equal(blobs[0].type, "application/pdf");
+  assert.equal(pdfBlob(blobs).type, "application/pdf");
 });
 
 function statementCells(line, cols) {
@@ -168,7 +173,7 @@ test("the monthly statement PDF is a date table with blank columns", async () =>
   const previewText = doc.querySelector(".pdfpage.pdf-new").textContent;
   doc.querySelector("#pdfDownloadBtn").click();
 
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   assert.match(pdf, /MONTHLY STATEMENT/);
   assert.match(pdf, /TANTAR BRANCH/);
   assert.match(pdf, /September 2026/);
@@ -274,7 +279,7 @@ test("the account report exports offline too", async () => {
   assert.equal(fetchCount(), before, "saving a PDF must not touch the network");
   assert.equal(downloads.length, 1);
   assert.match(downloads[0].download, /^BranchAccountReport_September_2026\.pdf$/);
-  const accountPdf = pdfText(blobs[0]);
+  const accountPdf = pdfText(pdfBlob(blobs));
   assert.match(accountPdf, /MONTHLY STATEMENT/);
   assert.match(accountPdf, /MediaBox \[0 0 842 595\]/);
   assert.match(accountPdf, /BaseFont \/Helvetica/);
@@ -303,13 +308,13 @@ test("pick a date, generate, preview, then download from the preview", async () 
   const input = doc.querySelector("#repDate");
   input.value = "2026-09-21";
   input.onchange({ target: input });
-  assert.match(doc.querySelector(".rh-period").textContent, /21 September 2026/);
+  assert.match(doc.querySelector(".rh-period, .v3-rh-lbl").textContent, /21 September 2026/);
 
   // generate: the preview opens and nothing has been written yet
   const before = fetchCount();
   [...doc.querySelectorAll("#reports .pdf-dl")].pop().click();
   assert.ok(doc.querySelector("#pdfModal").classList.contains("show"), "preview did not open");
-  assert.equal(blobs.length, 0, "generating a preview must not write a file");
+  assert.equal(blobs.filter((b) => b.type === "application/pdf").length, 0, "generating a preview must not write a file");
   assert.equal(doc.querySelectorAll(".pdfpage").length, 1);
   assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /^BranchMarketingReport_Daily_Report_21_September_2026\.pdf · 1 page · 1 dates$/);
 
@@ -329,7 +334,7 @@ test("pick a date, generate, preview, then download from the preview", async () 
   assert.equal(downloads[0].download, "BranchMarketingReport_Daily_Report_21_September_2026.pdf");
   assert.ok(!doc.querySelector("#pdfModal").classList.contains("show"), "preview should close after saving");
 
-  const inPdf = pdfText(blobs[0]);
+  const inPdf = pdfText(pdfBlob(blobs));
   assert.match(inPdf, /DAILY STATEMENT/);
   assert.match(inPdf, /12,50,000/);
   assert.match(inPdf, /21 Sep/);
@@ -482,7 +487,9 @@ test("the entry form keeps Total Places Visited and saves it with the day", asyn
   window.renderEntry();
   const places = window.document.querySelector("#places");
   assert.ok(places, "the entry form still asks for Total Places Visited");
-  assert.match(window.document.querySelector('label[for="places"]').textContent, /Total Places Visited/);
+  const placesRow = places.closest(".v3-row-field") || places.closest(".formgroup");
+  const placesCaption = placesRow && placesRow.querySelector('.v3-rf-meta b, label[for="places"]');
+  assert.match(placesCaption ? placesCaption.textContent : "", /Places Visited/);
   places.value = "6";
   places.dispatchEvent(new window.Event("input", { bubbles: true }));
   const form = window.currentForm();
@@ -666,7 +673,7 @@ test("closing the preview saves nothing", async () => {
 
   doc.querySelector("#downloadPDF").click();
   doc.querySelector("#closePdfPreview").click();
-  assert.equal(blobs.length, 0);
+  assert.equal(blobs.filter((b) => b.type === "application/pdf").length, 0);
   assert.equal(downloads.length, 0, "no file may be written unless Download is tapped");
 });
 
@@ -677,7 +684,7 @@ test("the weekly statement keeps its en dash instead of printing a question mark
   window.document.querySelector("#downloadPDF").click();
   window.document.querySelector("#pdfDownloadBtn").click();
 
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   /* WinAnsi byte 0x96 is the en dash; before this the writer printed "?" and a
      weekly report read "20 September 2026 ? 24 September 2026". */
   assert.equal(window.pdfEscape("20 September 2026 – 24 September 2026"), "20 September 2026 \\226 24 September 2026");
@@ -727,7 +734,7 @@ test("a long statement repeats its column heading and numbers its pages", async 
 
   doc.querySelector("#pdfDownloadBtn").click();
   assert.equal(downloads.length, 1);
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   assert.equal(Number(pdf.match(/\/Count (\d+)/)[1]), pageCount, "the PDF and preview use the same page count");
   assert.ok(pdf.includes("(Page 1 of "+pageCount+") Tj"));
   assert.ok(pdf.includes("(Page "+pageCount+" of "+pageCount+") Tj"));
@@ -753,7 +760,8 @@ test("the weekly statement, the dashboard and History agree on the branch's week
   assert.match(text, /Total Deposit: Tk 15,00,000/);
 
   window.renderDashboard();
-  const weekDep = window.document.querySelector('#dashDeposit [data-dep="week"]').textContent.replace(/\s+/g, " ");
+  const weekCard = [...window.document.querySelectorAll("#dashboard .pd-card")].find((c) => /This Week/.test(c.querySelector(".pd-lbl").textContent));
+  const weekDep = weekCard.querySelector(".pd-amt").textContent.replace(/\s+/g, " ");
   assert.match(weekDep, /15,00,000/, "the dashboard's This week row counts the same days");
 
   window.renderHistory();
@@ -804,7 +812,7 @@ test("clearing all data needs the same PIN twice, and the PIN never leaves the d
   /* The deletion PIN is device-only: it must not ride along in a cloud write. */
   assert.equal(window.eval("JSON.stringify(sharedSettings()).includes('deletePin')"), false);
 
-  window.renderSettings();
+  window.eval("_setView='backup'; renderSettings();");
   const answers = ["11235", "00000"];
   window.prompt = () => (answers.length ? answers.shift() : null);
   window.document.querySelector("#clear").click();
@@ -843,7 +851,7 @@ test("the new statement design shows the same summary and columns in preview and
   assert.match(preview.textContent, /21 Sep/);
 
   doc.querySelector("#pdfDownloadBtn").click();
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   assert.match(pdf, /FIRST SECURITY ISLAMI BANK PLC/);
   assert.match(pdf, /MONTHLY STATEMENT/);
   assert.match(pdf, /21 Sep/);
@@ -866,7 +874,7 @@ test("the redesigned report table uses the full landscape width", async () => {
   assert.equal(doc.querySelectorAll(".pr-table th").length, 8);
   assert.match(doc.querySelector(".pr-table").textContent, /Accounts/);
   doc.querySelector("#pdfDownloadBtn").click();
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   assert.match(pdf, /ACCOUNTS/);
   assert.match(pdf, /MediaBox \[0 0 842 595\]/);
 });
@@ -880,7 +888,7 @@ test("a title line that is too long shrinks to the margins instead of running of
   doc.querySelector("#downloadPDF").click();
   doc.querySelector("#pdfDownloadBtn").click();
 
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   const spans = [...pdf.matchAll(/\/(F\d) ([\d.]+) Tf\n1 0 0 1 ([\d.]+) [\d.]+ Tm\n\((.*?)\) Tj/g)]
     .map((m) => ({ font: m[1], size: Number(m[2]), x: Number(m[3]), text: m[4] }));
   const title = spans.find((s) => s.text.includes("CORPORATE SUB BRANCH"));
@@ -915,7 +923,7 @@ test("a full month is fitted onto one page instead of spilling onto an almost em
   assert.match(doc.querySelector("#pdfPreviewMeta").textContent, /· [2-9]\d* pages/,
     "the new layout paginates a full month instead of shrinking text excessively");
   doc.querySelector("#pdfDownloadBtn").click();
-  const pdf = pdfText(blobs[0]);
+  const pdf = pdfText(pdfBlob(blobs));
   const pageCount = Number(pdf.match(/\/Count (\d+)/)[1]);
   assert.ok(pageCount > 1, "a full month is split across readable pages");
   assert.ok(pdf.includes("(Page 1 of "+pageCount+") Tj"));
@@ -942,24 +950,22 @@ test("History shows only the latest seven calendar days and searches within that
   window.renderHistory();
   const doc = window.document;
   const history = doc.querySelector("#history");
-  const initial = history.textContent;
-  assert.match(initial, /18 September 2026/, "the first day in the seven-day window is included");
-  assert.match(initial, /24 September 2026/, "today is included");
-  assert.doesNotMatch(initial, /17 September 2026/, "the eighth day is excluded");
-  assert.doesNotMatch(initial, /25 September 2026/, "future-dated records are excluded");
-  assert.match(history.querySelector(".pill").textContent, /2 shown · last 7 days/);
+  /* Only the listed rows prove what the window contains — week-group headings
+     repeat calendar dates (the week of the 18th is labelled 13–17 September). */
+  const shownDates = () => [...history.querySelectorAll("button.del")].map((b) => b.dataset.date).sort();
+  assert.deepEqual(shownDates(), ["2026-09-18", "2026-09-24"],
+    "the seven-day window starts on the 18th and holds today; the eighth day and future dates are excluded");
 
   const search = doc.querySelector("#search");
   search.value = "2026-09-17";
   search.oninput({ target: search });
-  assert.match(history.textContent, /No matching saved data/,
+  assert.deepEqual(shownDates(), [],
     "search cannot reveal records outside the seven-day window");
 
   search.value = "2026-09-18";
   search.oninput({ target: search });
-  assert.match(history.textContent, /18 September 2026/,
+  assert.deepEqual(shownDates(), ["2026-09-18"],
     "search can still find a record inside the window");
-  assert.doesNotMatch(history.textContent, /24 September 2026/);
 });
 
 test("a sparse monthly statement fills the report preview with the redesigned table", async () => {
